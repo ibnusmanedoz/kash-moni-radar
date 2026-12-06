@@ -1,6 +1,12 @@
 package com.kashmoni.radar.app.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -11,8 +17,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -29,40 +33,66 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.kashmoni.radar.app.ui.theme.Subtle
 import com.kashmoni.radar.app.ui.theme.TextMid
 import com.kashmoni.radar.core.alert.Condition
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
+/**
+ * A quiet, flat section: small muted heading + content on a soft background. [accent] tints only
+ * the heading's dot so screens can still signal state without heavy colour.
+ */
 @Composable
 fun SectionCard(
     title: String? = null,
-    accent: Color = MaterialTheme.colorScheme.primary,
+    accent: Color = Color.Unspecified,
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Card(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(Subtle)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (title != null) Text(title.uppercase(), style = MaterialTheme.typography.labelSmall, color = accent)
-            content()
+        if (title != null) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (accent != Color.Unspecified) {
+                    Box(Modifier.size(6.dp).clip(CircleShape).background(accent))
+                    Spacer(Modifier.width(8.dp))
+                }
+                Text(title.uppercase(), style = MaterialTheme.typography.labelSmall, color = TextMid)
+            }
         }
+        content()
     }
 }
 
+/** Small tag: coloured text on a faint tint of the same colour. */
 @Composable
 fun Pill(text: String, color: Color) {
-    Row(
+    Text(
+        text,
+        fontSize = 11.sp,
+        color = color,
+        fontWeight = FontWeight.Medium,
         modifier = Modifier
-            .background(color.copy(alpha = 0.15f), RoundedCornerShape(999.dp))
-            .padding(horizontal = 10.dp, vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(text, fontSize = 11.sp, color = color, fontWeight = FontWeight.SemiBold)
+            .clip(RoundedCornerShape(6.dp))
+            .background(color.copy(alpha = 0.10f))
+            .padding(horizontal = 8.dp, vertical = 3.dp),
+    )
+}
+
+/** Big screen heading used at the top of each tab. */
+@Composable
+fun ScreenTitle(text: String, subtitle: String? = null) {
+    Column(Modifier.padding(top = 4.dp, bottom = 4.dp)) {
+        Text(text, style = MaterialTheme.typography.headlineSmall)
+        if (subtitle != null) Text(subtitle, fontSize = 13.sp, color = TextMid)
     }
 }
 

@@ -68,6 +68,7 @@ private suspend fun loadQuote(instrument: Instrument, tf: Int): Quote = loadGate
     }
 }
 
+@Composable
 fun trendColor(t: Trend) = when (t) {
     Trend.UP -> OkGreen
     Trend.DOWN -> DangerRed
