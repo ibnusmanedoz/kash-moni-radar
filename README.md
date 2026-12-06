@@ -43,30 +43,73 @@ It alerts. It does not trade.
 ## Repo layout
 
 ```
-SPEC.md                  full specification
-spec/strategies.json     strategy catalog (machine-readable)
-assets/icon/             master art + generated icon set
-assets/android-res/      ready-to-copy Android mipmap resources
-tools/make_icons.py      regenerates every icon asset
-tools/icon_preview.py    rebuilds the contact sheet
+SPEC.md                     full specification
+spec/strategies.json        strategy catalog (machine-readable)
+
+core/                       :core  — pure Kotlin/JVM: indicators, conditions, strategy rules
+core/src/test/…             MT5 parity gate (runs in CI on every push)
+data/                       :data  — feeds, candle store, alert persistence (M3+)
+app/                        :app   — Compose UI, notifications, alert scheduler
+app/src/main/res/mipmap-*/  the icon set, ready to use
+
+assets/icon/                master art + generated icon set + alternates
+assets/android-res/         the generated mipmaps (source of app/src/main/res/mipmap-*)
+tools/make_icons.py         regenerates every icon asset
+tools/icon_preview.py       rebuilds the icon contact sheet
+tools/gen_reference_values.py  independent MT5 reference values for the parity tests
+
+.github/workflows/build.yml core tests → signed APK → rolling "latest" release
 ```
 
-App source (Gradle project, `core` / `data` / `app` modules) lands here at milestone **M1** — see
-[`SPEC.md`](SPEC.md) §16.
+## Install on the phone
+
+1. Open **https://github.com/ibnusmanedoz/kash-moni-radar/releases/latest**
+2. Download **KashMoniRadar.apk** (≈6.3 MB)
+3. Open it — Android asks once to allow installing from this source. Done.
+
+Every build is signed with the same key, so a newer APK installs straight over the old one — no
+uninstalling, no lost alerts. Package `com.kashmoni.radar` (the old LazyTrader app is a different
+package, so both can live on the phone side by side).
 
 ## Build
 
-Not yet wired up — the Gradle project and CI arrive with M1. The plan: GitHub Actions runs
-`./gradlew :core:test` (indicator parity gate) and publishes a debug APK on every push, with signed
-releases from GitHub secrets on `v*` tags. No keystore is ever committed.
+**Nothing to install locally — CI does it.** Every push to `main` runs:
+
+```bash
+./gradlew :core:test          # MT5 parity gate: fails if an indicator drifts from MT5
+./gradlew :app:assembleRelease
+```
+
+then publishes the APK to the rolling [`latest` release](https://github.com/ibnusmanedoz/kash-moni-radar/releases/latest)
+and as a workflow artifact. Runs take ~1–2 minutes when the Gradle cache is warm.
+
+To build locally you need JDK 17 + the Android SDK (compileSdk 35):
+
+```bash
+./gradlew :core:test              # works with just a JDK — no Android SDK needed
+./gradlew :app:assembleDebug      # needs ANDROID_HOME / local.properties
+```
+
+`local.properties` (path to the SDK) is gitignored, as are all keystores.
+
+## Signing
+
+The release APK must be signed with a **stable** key or Android refuses to update the app. Since
+this repo is public, no keystore is committed: CI generates one on its first run and keeps it in the
+Actions cache (`radar-ci-keystore-v1`), so every build shares the same certificate
+(`CN=Kash Moni Radar`).
+
+Optional hardening — add these four repository secrets and the workflow uses them instead of the
+cached key: `RADAR_KEYSTORE_BASE64`, `RADAR_KEYSTORE_PASSWORD`, `RADAR_KEY_ALIAS`,
+`RADAR_KEY_PASSWORD`. Locally, the same values can live in a gitignored `keystore.properties`.
 
 ## Status
 
 | Milestone | Deliverable | State |
 |---|---|---|
 | M0 | Spec, strategy catalog, identity, icon set | ✅ done |
-| M1 | Gradle skeleton + CI building a debug APK | ⏳ next |
-| M2 | `core` indicators + MT5 parity tests | ⏳ |
+| M1 | Gradle skeleton + CI shipping a signed APK | ✅ done (build #2 green, 14 parity tests passing) |
+| M2 | `core` indicators + MT5 parity tests | ⏳ RSI + ATR + MAs done → Stoch, MACD, ADX, BB, SuperTrend, PSAR, Ichimoku |
 | M3 | Feeds + candles + condition engine | ⏳ |
 | M4 | Alerts + notifications + background service | ⏳ |
 | M5 | Strategy catalog + backtester + Decide screen | ⏳ |

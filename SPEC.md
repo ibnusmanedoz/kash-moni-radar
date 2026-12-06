@@ -408,14 +408,27 @@ kashmoni-radar/
 
 ## 16. Milestones
 
-| # | Deliverable | Done when |
-|---|---|---|
-| **M1** | Repo + skeleton + CI | public repo builds a debug APK (empty Compose shell) |
-| **M2** | `core` indicators + parity tests | RSI/Stoch/MACD/ADX/ATR/BB match MT5 reference tables |
-| **M3** | Feeds + candles + condition engine | live candles from Binance + Deriv on screen with correct condition tags |
-| **M4** | Alerts (price + indicator + manual combo) + notifications + service | an alert fires on candle close with the phone locked |
-| **M5** | Strategy catalog + backtester + Decide screen | top-3 recommendation with backtest table on live data |
-| **M6** | Journal + "I took it" + polish + release | signed release + v1.0.0 tag |
+| # | Deliverable | Done when | State |
+|---|---|---|---|
+| **M1** | Repo + skeleton + CI | public repo builds a debug APK (empty Compose shell) | ✅ **done** — build #2 green, APK published to the `latest` release; `:core` already carries the SMA/EMA/SMMA/LWMA + RSI + ATR parity gate (14 tests) |
+| **M2** | `core` indicators + parity tests | RSI/Stoch/MACD/ADX/ATR/BB match MT5 reference tables | ⏳ next — RSI + ATR done; add Stoch, MACD, ADX, BB, SuperTrend, PSAR, Ichimoku |
+| **M3** | Feeds + candles + condition engine | live candles from Binance + Deriv on screen with correct condition tags | ⏳ |
+| **M4** | Alerts (price + indicator + manual combo) + notifications + service | an alert fires on candle close with the phone locked | ⏳ |
+| **M5** | Strategy catalog + backtester + Decide screen | top-3 recommendation with backtest table on live data | ⏳ |
+| **M6** | Journal + "I took it" + polish + release | signed release + v1.0.0 tag | ⏳ |
+
+### Signing (decided in M1)
+
+GitHub Actions can't manage repository secrets with the current PAT (403) and PyNaCl won't build in
+Termux, so the CI key is **generated once and kept in the Actions cache** (`radar-ci-keystore-v1`):
+every build from this repo is signed with the same certificate (`CN=Kash Moni Radar`) and therefore
+installs straight over the previous one, with no secret material in the repo.
+
+- To harden it later, add four repository secrets — `RADAR_KEYSTORE_BASE64`,
+  `RADAR_KEYSTORE_PASSWORD`, `RADAR_KEY_ALIAS`, `RADAR_KEY_PASSWORD` — and the workflow prefers them
+  automatically. (Same layout as `keystore.properties`, which is gitignored.)
+- If the cache is ever evicted, a fresh key is generated and the next APK must be installed over an
+  uninstalled app once. Making the repo private would keep the cached key genuinely private.
 
 ## 17. Deferred (v1.1+)
 
