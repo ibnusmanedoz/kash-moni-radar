@@ -20,12 +20,17 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.long
 import kotlinx.serialization.json.put
+import okhttp3.Dns
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
+import okhttp3.dnsoverhttps.DnsOverHttps
 import okhttp3.Request
 import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 import java.io.IOException
+import java.net.InetAddress
+import java.net.UnknownHostException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
@@ -71,12 +76,14 @@ class MarketData(
                     "Binance" to suspend { binance("https://api.binance.com", "/api/v3/klines", sym, timeframeMin, limit) },
                     "Binance mirror" to suspend { binance("https://data-api.binance.vision", "/api/v3/klines", sym, timeframeMin, limit) },
                     "Bybit" to suspend { bybit("spot", sym, timeframeMin, limit) },
+                    "OKX" to suspend { okx(okxSpotId(sym), timeframeMin, limit) },
                 ),
             )
             FeedId.BINANCE_FUTURES -> firstWorking(
                 listOf(
                     "Binance futures" to suspend { binance("https://fapi.binance.com", "/fapi/v1/klines", sym, timeframeMin, limit) },
                     "Bybit perps" to suspend { bybit("linear", sym, timeframeMin, limit) },
+                    "OKX perps" to suspend { okx(okxSpotId(sym) + "-SWAP", timeframeMin, limit) },
                 ),
             )
             FeedId.DERIV -> deriv(sym, timeframeMin, limit)
@@ -96,6 +103,8 @@ class MarketData(
         checks += "Bybit spot" to suspend { bybit("spot", "BTCUSDT", tf, 5) }
         checks += "Binance futures · fapi.binance.com" to suspend { binance("https://fapi.binance.com", "/fapi/v1/klines", "BTCUSDT", tf, 5) }
         checks += "Bybit perpetuals" to suspend { bybit("linear", "BTCUSDT", tf, 5) }
+        checks += "OKX spot" to suspend { okx("BTC-USDT", tf, 5) }
+        checks += "OKX perpetuals" to suspend { okx("BTC-USDT-SWAP", tf, 5) }
         for (ep in DERIV_ENDPOINTS) checks += "Deriv ${ep.label} · R_50" to suspend { derivOnce(ep, "R_50", tf, 5) }
         checks += "Deriv · EURUSD" to suspend { deriv("frxEURUSD", tf, 5) }
         checks += "Deriv · XAUUSD" to suspend { deriv("frxXAUUSD", tf, 5) }
@@ -174,6 +183,35 @@ class MarketData(
                 volume = a[5].jsonPrimitive.content.toDouble(),
             )
         }.sortedBy { it.timeSec }        // Bybit returns newest first
+    }
+
+    // ------------------------------------------------------------------------------- OKX
+
+    /** BTCUSDT → BTC-USDT (OKX instrument id; perps add "-SWAP"). */
+    private fun okxSpotId(symbol: String): String {
+        val quote = listOf("USDT", "USDC", "BTC", "ETH").firstOrNull { symbol.endsWith(it) && symbol.length > it.length } ?: "USDT"
+        return symbol.removeSuffix(quote) + "-" + quote
+    }
+
+    private suspend fun okx(instId: String, tf: Int, limit: Int): List<Candle> {
+        val bar = when (tf) {
+            1 -> "1m"; 5 -> "5m"; 15 -> "15m"; 30 -> "30m"; 60 -> "1H"; 240 -> "4H"; else -> "1Dutc"
+        }
+        val body = getJson("https://www.okx.com/api/v5/market/candles?instId=$instId&bar=$bar&limit=${limit.coerceIn(2, 300)}")
+        val root = json.parseToJsonElement(body).jsonObject
+        val code = root["code"]?.jsonPrimitive?.content ?: "?"
+        if (code != "0") throw FeedException("OKX: ${root["msg"]?.jsonPrimitive?.content ?: "error $code"}")
+        return root["data"]?.jsonArray.orEmpty().map { row ->
+            val a = row.jsonArray
+            Candle(
+                timeSec = a[0].jsonPrimitive.content.toLong() / 1000,
+                open = a[1].jsonPrimitive.content.toDouble(),
+                high = a[2].jsonPrimitive.content.toDouble(),
+                low = a[3].jsonPrimitive.content.toDouble(),
+                close = a[4].jsonPrimitive.content.toDouble(),
+                volume = a[5].jsonPrimitive.content.toDouble(),
+            )
+        }.sortedBy { it.timeSec }        // OKX returns newest first
     }
 
     // ------------------------------------------------------------------------------- Deriv
@@ -285,10 +323,48 @@ class MarketData(
         )
 
         fun defaultClient(): OkHttpClient = OkHttpClient.Builder()
+            .dns(FallbackDns())
             .connectTimeout(10, TimeUnit.SECONDS)
             .readTimeout(15, TimeUnit.SECONDS)
             .pingInterval(20, TimeUnit.SECONDS)
             .retryOnConnectionFailure(true)
             .build()
+    }
+}
+
+/**
+ * Uses the phone's normal DNS first. Only when that can't find a host ("Unable to resolve host" —
+ * some networks don't resolve exchange domains) it asks Cloudflare, then Google, over HTTPS.
+ */
+private class FallbackDns : Dns {
+    private val bootstrap = OkHttpClient.Builder()
+        .connectTimeout(8, TimeUnit.SECONDS)
+        .readTimeout(8, TimeUnit.SECONDS)
+        .build()
+
+    private val resolvers: List<Dns> = listOf(
+        DnsOverHttps.Builder().client(bootstrap)
+            .url("https://cloudflare-dns.com/dns-query".toHttpUrl())
+            .bootstrapDnsHosts(InetAddress.getByName("1.1.1.1"), InetAddress.getByName("1.0.0.1"))
+            .build(),
+        DnsOverHttps.Builder().client(bootstrap)
+            .url("https://dns.google/dns-query".toHttpUrl())
+            .bootstrapDnsHosts(InetAddress.getByName("8.8.8.8"), InetAddress.getByName("8.8.4.4"))
+            .build(),
+    )
+
+    override fun lookup(hostname: String): List<InetAddress> {
+        try {
+            return Dns.SYSTEM.lookup(hostname)
+        } catch (e: UnknownHostException) {
+            for (r in resolvers) {
+                try {
+                    val found = r.lookup(hostname)
+                    if (found.isNotEmpty()) return found
+                } catch (ignored: Exception) {
+                }
+            }
+            throw e
+        }
     }
 }

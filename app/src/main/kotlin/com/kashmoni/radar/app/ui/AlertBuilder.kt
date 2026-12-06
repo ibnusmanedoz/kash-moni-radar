@@ -32,6 +32,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -98,6 +99,21 @@ fun AlertBuilderScreen(initial: AlertRule, onClose: () -> Unit) {
     var lastPrice by remember { mutableStateOf<Double?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     val isNew = Radar.alerts.get(initial.id) == null
+    var priceError by remember { mutableStateOf<String?>(null) }
+
+    // Load the live price whenever the symbol or timeframe changes; price conditions start from it.
+    LaunchedEffect(rule.symbol, rule.timeframeMin) {
+        val inst = Instruments.resolve(rule.symbol)
+        lastPrice = null
+        priceError = null
+        if (inst != null) {
+            try {
+                lastPrice = Radar.market.candles(inst, rule.timeframeMin, limit = 60, maxAgeSec = 30).last()?.close
+            } catch (e: Exception) {
+                priceError = e.message ?: "price unavailable"
+            }
+        }
+    }
 
     fun runTest() {
         val inst = Instruments.resolve(rule.symbol)
@@ -165,6 +181,11 @@ fun AlertBuilderScreen(initial: AlertRule, onClose: () -> Unit) {
                 OutlinedButton(onClick = { pickSymbol = true }, modifier = Modifier.fillMaxWidth()) {
                     val inst = Instruments.resolve(rule.symbol)
                     Text("Symbol: ${rule.symbol}" + (inst?.let { " · ${it.label}" } ?: " (unknown)"))
+                }
+                when {
+                    lastPrice != null -> Text("Last price ${fmtPrice(lastPrice)}", fontSize = 13.sp, color = TextMid)
+                    priceError != null -> Text("Price unavailable: $priceError", fontSize = 12.sp, color = WarnAmber)
+                    else -> Text("Loading price…", fontSize = 12.sp, color = TextMid)
                 }
                 Text("Timeframe", fontSize = 12.sp, color = TextMid)
                 ChoiceChips(Timeframe.entries, Timeframe.of(rule.timeframeMin), { it.label }) {
@@ -316,8 +337,8 @@ private fun ConditionTypePicker(onPick: (Condition) -> Unit, onDismiss: () -> Un
         onDismissRequest = onDismiss,
         title = { Text("Add condition") },
         text = {
-            LazyColumn(Modifier.heightIn(max = 420.dp)) {
-                items(conditionTemplates) { (label, c) ->
+            Column(Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState())) {
+                conditionTemplates.forEach { (label, c) ->
                     if (c == null) {
                         Text(label, style = MaterialTheme.typography.labelSmall, color = RadarGold, modifier = Modifier.padding(top = 14.dp, bottom = 4.dp))
                     } else {
@@ -358,8 +379,8 @@ fun SymbolPicker(current: String, onPick: (String) -> Unit, onDismiss: () -> Uni
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Hint("Add .P for futures, e.g. PEPEUSDT.P")
-                LazyColumn(Modifier.heightIn(max = 360.dp)) {
-                    items(list, key = { it.symbol }) { inst ->
+                Column(Modifier.heightIn(max = 380.dp).verticalScroll(rememberScrollState())) {
+                    list.forEach { inst ->
                         Row(
                             Modifier.fillMaxWidth().clickable { onPick(inst.symbol) }.padding(vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
