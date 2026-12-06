@@ -1,0 +1,108 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "**.md"
+      - "assets/icon/**"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    name: core tests + APK
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      # Stable signing: the key lives in the Actions cache so every build from this repo is
+      # signed with the same certificate and installs straight over the previous one.
+      # If RADAR_KEYSTORE_BASE64 exists as a repository secret it wins instead.
+      - name: Restore signing key from cache
+        uses: actions/cache@v4
+        with:
+          path: .ci-keystore
+          key: radar-ci-keystore-v1
+
+      - name: Prepare signing key
+        run: |
+          set -euo pipefail
+          mkdir -p .ci-keystore
+          if [ -n "${{ secrets.RADAR_KEYSTORE_BASE64 }}" ]; then
+            echo "signing: using repository secret keystore"
+            echo "${{ secrets.RADAR_KEYSTORE_BASE64 }}" | base64 -d > .ci-keystore/radar.jks
+            {
+              echo "RADAR_KEYSTORE_PASSWORD=${{ secrets.RADAR_KEYSTORE_PASSWORD }}"
+              echo "RADAR_KEY_ALIAS=${{ secrets.RADAR_KEY_ALIAS }}"
+              echo "RADAR_KEY_PASSWORD=${{ secrets.RADAR_KEY_PASSWORD }}"
+            } >> "$GITHUB_ENV"
+          else
+            if [ -f .ci-keystore/radar.jks ]; then
+              echo "signing: reusing the cached CI key"
+            else
+              echo "signing: generating the CI key (first run for this cache key)"
+              keytool -genkeypair \
+                -keystore .ci-keystore/radar.jks -alias radar \
+                -keyalg RSA -keysize 4096 -validity 10950 \
+                -storepass kashmoni-radar -keypass kashmoni-radar \
+                -dname "CN=Kash Moni Radar, OU=Personal, O=Kash Moni, C=NG"
+            fi
+            {
+              echo "RADAR_KEYSTORE_PASSWORD=kashmoni-radar"
+              echo "RADAR_KEY_ALIAS=radar"
+              echo "RADAR_KEY_PASSWORD=kashmoni-radar"
+            } >> "$GITHUB_ENV"
+          fi
+          echo "RADAR_KEYSTORE_FILE=$PWD/.ci-keystore/radar.jks" >> "$GITHUB_ENV"
+
+      - name: MT5 parity gate (:core tests)
+        run: ./gradlew :core:test --no-daemon --stacktrace
+
+      - name: Assemble APK
+        run: ./gradlew :app:assembleRelease --no-daemon --stacktrace
+
+      - name: Collect APK
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          cp app/build/outputs/apk/release/app-release.apk "dist/KashMoniRadar-${GITHUB_RUN_NUMBER}.apk"
+          cp app/build/outputs/apk/release/app-release.apk dist/KashMoniRadar.apk
+          ls -l dist
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: kashmoni-radar-apk-${{ github.run_number }}
+          path: dist/KashMoniRadar.apk
+
+      - name: Publish rolling release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          gh release view latest >/dev/null 2>&1 || gh release create latest \
+            --title "Kash Moni Radar — latest build" \
+            --notes "Auto-built from main." \
+            --latest
+          gh release upload latest dist/KashMoniRadar.apk --clobber
+          gh release edit latest --notes "Build #${GITHUB_RUN_NUMBER} from ${GITHUB_SHA:0:7}.
+
+          Download **KashMoniRadar.apk** below and open it on the phone (allow installing from this source the first time).
+          Each build is signed with the same key, so it installs straight over the previous one."

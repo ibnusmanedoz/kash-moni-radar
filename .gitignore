@@ -1,0 +1,19 @@
+# Gradle / Android
+.gradle/
+build/
+local.properties
+.cxx/
+captures/
+.ci-keystore/
+*.iml
+.idea/
+.kotlin/
+
+# Signing material — never commit a keystore or its passwords
+*.jks
+*.keystore
+keystore.properties
+
+# OS
+.DS_Store
+*.log

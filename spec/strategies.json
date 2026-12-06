@@ -1,0 +1,243 @@
+{
+  "version": "1.0",
+  "tiers": {
+    "entry": ["1m", "5m", "15m", "1h"],
+    "trend": ["15m", "1h", "4h", "1d"]
+  },
+  "tags": {
+    "trend": ["trending_up", "ranging", "trending_down"],
+    "volatility": ["quiet", "normal", "wild"],
+    "session": ["asian", "london", "ny", "late"],
+    "htf": ["htf_up", "htf_neutral", "htf_down"],
+    "btc": ["btc_up", "btc_flat", "btc_down"]
+  },
+  "indicators": {
+    "rsi": { "mt5": { "period": 14, "applied": "close", "method": "wilder" } },
+    "stochastic": { "mt5": { "k": 14, "d": 3, "slowing": 3, "method": "fast_smoothed" } },
+    "macd": { "mt5": { "fast": 12, "slow": 26, "signal": 9, "applied": "close" } },
+    "adx": { "mt5": { "period": 14, "method": "wilder" } },
+    "atr": { "mt5": { "period": 14, "method": "wilder" } },
+    "bollinger": { "mt5": { "period": 20, "deviation": 2.0, "basis": "sma", "applied": "close" } },
+    "ema": { "periods": [8, 20, 21, 50, 200] },
+    "vwap": { "anchor": "session", "server_time_aware": true },
+    "pivots": { "left": 3, "right": 3 },
+    "fvg": { "min_size_atr_mult": 0.25 }
+  },
+  "strategies": [
+    {
+      "id": "pullback-ema",
+      "name": "Pullback EMA",
+      "directions": ["long", "short"],
+      "markets": ["crypto_spot", "crypto_fut", "forex", "metals", "synthetics"],
+      "timeframes": { "entry": ["5m", "15m"], "trend": ["1h", "4h"] },
+      "likes": ["trending_up", "trending_down", "normal", "htf_up", "htf_down", "london", "ny"],
+      "avoids": ["ranging", "wild"],
+      "params": { "ema_fast": 20, "ema_slow": 50, "stochastic": { "k": 14, "d": 3, "slowing": 3 }, "adx_min": 20 },
+      "long_rules": [
+        "trend tf EMA20 > EMA50 and rising",
+        "ADX14 >= 20 on trend tf",
+        "price retraces into EMA20-EMA50 zone on entry tf",
+        "stoch %K < 20 and %K crosses above %D",
+        "trigger: close back above EMA20 (or bullish engulfing/pin)"
+      ],
+      "short_rules": [
+        "trend tf EMA20 < EMA50 and falling",
+        "stoch %K > 80 and %K crosses below %D",
+        "trigger: close back below EMA20"
+      ],
+      "exits": { "stop": "swing_low_minus_0.5_atr", "target": "1.5R-2R", "invalidate": "close beyond EMA50" },
+      "optional_filters": ["btc_filter", "session_london_ny", "volatility_not_wild"]
+    },
+    {
+      "id": "breakout-adx",
+      "name": "Breakout + ADX",
+      "directions": ["long", "short"],
+      "markets": ["crypto_spot", "crypto_fut", "forex", "metals", "synthetics"],
+      "timeframes": { "entry": ["15m"], "trend": ["1h"] },
+      "likes": ["trending_up", "trending_down", "normal", "wild", "london", "ny"],
+      "avoids": ["ranging", "quiet", "asian"],
+      "params": { "breakout_lookback": 20, "adx_min": 22, "atr_period": 14 },
+      "rules": ["close beyond highest high / lowest low of 20 candles", "ADX14 > 22 and rising", "retest entry preferred"],
+      "exits": { "stop": "0.8_atr_beyond_range", "target": "2R" }
+    },
+    {
+      "id": "range-mean-revert",
+      "name": "Range Mean Revert",
+      "directions": ["long", "short"],
+      "markets": ["crypto_spot", "crypto_fut", "forex", "metals", "synthetics"],
+      "timeframes": { "entry": ["5m", "15m"], "trend": ["1h"] },
+      "likes": ["ranging", "quiet", "normal", "asian", "late"],
+      "avoids": ["trending_up", "trending_down", "wild", "london", "ny"],
+      "params": { "bollinger": { "period": 20, "deviation": 2.0 }, "adx_max": 20, "rsi": 14 },
+      "rules": ["ADX14 < 20", "close at/beyond lower band + RSI < 30 (long) or upper band + RSI > 70 (short)", "target = middle band"],
+      "exits": { "stop": "1.0_atr_beyond_band", "target": "basis_mid_band" }
+    },
+    {
+      "id": "stoch-trend-scalp",
+      "name": "Stochastic Trend Scalp",
+      "directions": ["long", "short"],
+      "markets": ["crypto_spot", "crypto_fut", "forex", "metals", "synthetics"],
+      "timeframes": { "entry": ["1m", "5m"], "trend": ["15m"] },
+      "likes": ["trending_up", "trending_down", "normal", "london", "ny"],
+      "avoids": ["ranging", "wild", "asian"],
+      "params": { "stochastic": { "k": 14, "d": 3, "slowing": 3 }, "ema_trend": 50 },
+      "rules": ["15m EMA50 direction = trade direction", "stoch %K crosses %D out of <20 / >80 zone on entry tf"],
+      "exits": { "stop": "0.6_atr", "target": "1R-1.5R", "time_exit": "10_bars" }
+    },
+    {
+      "id": "london-breakout",
+      "name": "London Open Breakout",
+      "directions": ["long", "short"],
+      "markets": ["forex", "metals", "synthetics", "crypto_fut"],
+      "timeframes": { "entry": ["5m"], "trend": ["1h"] },
+      "likes": ["normal", "wild", "london"],
+      "avoids": ["quiet", "asian", "late"],
+      "params": { "range_window": "07:00-08:00 UTC", "trade_window_minutes": 90 },
+      "rules": ["build 30-60 min pre-London range", "break + 5m close beyond range edge", "no trade after 90 min"],
+      "exits": { "stop": "opposite_range_edge", "target": "1.5x_range_height" }
+    },
+    {
+      "id": "ny-continuation",
+      "name": "NY Continuation",
+      "directions": ["long", "short"],
+      "markets": ["crypto_spot", "crypto_fut", "forex", "metals", "synthetics"],
+      "timeframes": { "entry": ["5m", "15m"], "trend": ["4h"] },
+      "likes": ["trending_up", "trending_down", "htf_up", "htf_down", "ny"],
+      "avoids": ["ranging", "late"],
+      "params": { "ema_pullback": 20, "atr_period": 14 },
+      "rules": ["London impulse established", "NY pullback to EMA20 in direction of 4h bias", "continuation entry on reclaim"],
+      "exits": { "stop": "0.8_atr", "target": "2R" }
+    },
+    {
+      "id": "asian-fade",
+      "name": "Asian Range Fade",
+      "directions": ["long", "short"],
+      "markets": ["forex", "synthetics", "metals"],
+      "timeframes": { "entry": ["15m"], "trend": ["1h"] },
+      "likes": ["ranging", "quiet", "asian"],
+      "avoids": ["trending_up", "trending_down", "wild", "london", "ny"],
+      "params": { "rsi": 14, "range_lookback": 24 },
+      "rules": ["fade touches of Asian session high/low", "RSI14 extreme confirms", "target opposite edge"],
+      "exits": { "stop": "0.5x_range_height_beyond_edge", "target": "opposite_edge" }
+    },
+    {
+      "id": "vol-breakout",
+      "name": "Volatility Breakout",
+      "directions": ["long", "short"],
+      "markets": ["crypto_spot", "crypto_fut", "forex", "metals", "synthetics"],
+      "timeframes": { "entry": ["5m"], "trend": ["1h"] },
+      "likes": ["wild", "london", "ny", "normal"],
+      "avoids": ["quiet", "ranging"],
+      "params": { "atr_ratio_min": 1.5, "range_lookback": 10 },
+      "rules": ["ATR14 > 1.5 x SMA(ATR,50)", "break of 10-candle range", "wider stop, smaller size"],
+      "exits": { "stop": "1.5_atr", "target": "2R-3R" }
+    },
+    {
+      "id": "metals-trend",
+      "name": "Gold / Silver Trend",
+      "directions": ["long", "short"],
+      "markets": ["metals"],
+      "timeframes": { "entry": ["15m"], "trend": ["1h", "4h", "1d"] },
+      "likes": ["trending_up", "trending_down", "normal", "london", "ny"],
+      "avoids": ["ranging", "wild"],
+      "params": { "ema_fast": 20, "ema_slow": 50, "atr_stop_mult": 2.0 },
+      "rules": ["broad 1d/4h trend filter", "EMA20 pullback entry on 15m", "wider ATR stop (metals volatility)"],
+      "exits": { "stop": "2.0_atr", "target": "2R-3R" }
+    },
+    {
+      "id": "synth-momentum",
+      "name": "Synthetics Momentum",
+      "directions": ["long", "short"],
+      "markets": ["synthetics"],
+      "timeframes": { "entry": ["1m", "5m"], "trend": ["15m", "1h"] },
+      "likes": ["trending_up", "trending_down", "normal", "wild"],
+      "avoids": ["quiet", "ranging"],
+      "params": { "ema_fast": 8, "ema_slow": 21, "symbols": ["R_50", "R_75", "R_100"] },
+      "rules": ["EMA8 crosses EMA21 on entry tf", "ATR ratio >= 1.0", "avoid counter-trend on 1h"],
+      "exits": { "stop": "1.0_atr", "target": "1.5R", "time_exit": "15_bars" }
+    },
+    {
+      "id": "r-range-scalp",
+      "name": "R-Range Scalp (R_10 / R_25)",
+      "directions": ["long", "short"],
+      "markets": ["synthetics"],
+      "timeframes": { "entry": ["1m"], "trend": ["15m"] },
+      "likes": ["ranging", "quiet", "asian", "late", "normal"],
+      "avoids": ["trending_up", "trending_down", "wild"],
+      "params": { "bollinger": { "period": 20, "deviation": 2.0 }, "symbols": ["R_10", "R_25"] },
+      "rules": ["band touch + rejection wick", "mean reversion to basis", "tight stop, high frequency"],
+      "exits": { "stop": "0.5_atr", "target": "0.75R-1R" }
+    },
+    {
+      "id": "fvg-retrace",
+      "name": "FVG Retracement (ICT)",
+      "directions": ["long", "short"],
+      "markets": ["crypto_spot", "crypto_fut", "forex", "metals", "synthetics"],
+      "timeframes": { "entry": ["5m", "15m"], "trend": ["1h", "4h"] },
+      "likes": ["trending_up", "trending_down", "htf_up", "htf_down", "london", "ny"],
+      "avoids": ["ranging", "quiet"],
+      "params": { "fvg_min_atr_mult": 0.25, "ema_trend": 50 },
+      "rules": ["3-candle fair value gap >= 0.25 ATR", "price returns to fill gap in direction of htf bias", "rejection candle inside gap"],
+      "exits": { "stop": "beyond_gap_far_edge", "target": "1.5R-2R" }
+    },
+    {
+      "id": "vwap-reclaim",
+      "name": "VWAP Reclaim",
+      "directions": ["long", "short"],
+      "markets": ["crypto_fut", "forex", "metals"],
+      "timeframes": { "entry": ["5m"], "trend": ["1h"] },
+      "likes": ["trending_up", "trending_down", "normal", "london", "ny"],
+      "avoids": ["quiet", "late", "ranging"],
+      "params": { "vwap": "session", "ema_trend": 50 },
+      "rules": ["price loses VWAP then reclaims it with a close", "1h EMA50 agrees", "hold above/below VWAP = continuation"],
+      "exits": { "stop": "0.7_atr_below_vwap", "target": "1.5R-2R" }
+    },
+    {
+      "id": "news-straddle",
+      "name": "News Straddle",
+      "directions": ["long", "short"],
+      "markets": ["crypto_spot", "crypto_fut", "forex", "metals", "synthetics"],
+      "timeframes": { "entry": ["1m", "5m"], "trend": ["1h"] },
+      "likes": ["wild", "news"],
+      "avoids": ["quiet", "ranging"],
+      "params": { "pre_news_window_min": 5, "pause_after_min": 30 },
+      "rules": ["high-impact event in 5 min", "bracket both sides of the pre-news micro-range", "no new alert 30 min after"],
+      "exits": { "stop": "0.8_atr", "target": "2R" },
+      "shipped_in": "1.1"
+    }
+  ],
+  "meta_rules": {
+    "btc_down_guard": {
+      "applies_to": ["crypto_spot"],
+      "affects": "long strategies",
+      "action": "rank_penalty_and_badge",
+      "penalty": 0.25,
+      "label": "BTC 4h down - spot longs risky"
+    },
+    "direction_legality": {
+      "crypto_spot": ["long"],
+      "crypto_fut": ["long", "short"],
+      "forex": ["long", "short"],
+      "metals": ["long", "short"],
+      "synthetics": ["long", "short"]
+    },
+    "session_guard": {
+      "asian-fade": { "hidden_in": ["london", "ny"] },
+      "r-range-scalp": { "hidden_in": ["london", "ny"] }
+    },
+    "cooldown": { "after_fire": "one_full_trend_timeframe_candle", "scope": "strategy_x_symbol" }
+  },
+  "ranking": {
+    "weights": { "market_match": 0.20, "likes_hits": 0.30, "avoids_clear": 0.25, "backtest_edge": 0.35, "tf_match": 0.10 },
+    "normalize_weights": true,
+    "backtest": {
+      "candles": 1500,
+      "metrics": ["trades", "win_rate", "profit_factor", "expectancy_r", "max_drawdown", "mfe", "mae"],
+      "refresh_seconds": 21600,
+      "requires_internet": true,
+      "same_engine_as_live": true
+    },
+    "top_n": 3,
+    "empty_state": "No edge now - consider waiting"
+  }
+}
