@@ -14,15 +14,20 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.List
-import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.outlined.DateRange
+import androidx.compose.material.icons.outlined.List
+import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -32,21 +37,24 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kashmoni.radar.app.notif.Notifications
 import com.kashmoni.radar.app.service.RadarService
 import com.kashmoni.radar.app.ui.AlertBuilderScreen
 import com.kashmoni.radar.app.ui.AlertsScreen
+import com.kashmoni.radar.app.ui.DecideScreen
 import com.kashmoni.radar.app.ui.JournalScreen
 import com.kashmoni.radar.app.ui.MarketsScreen
-import com.kashmoni.radar.app.ui.DecideScreen
-import com.kashmoni.radar.app.ui.RadarScreen
+import com.kashmoni.radar.app.ui.SettingsScreen
+import com.kashmoni.radar.app.ui.StrategiesScreen
 import com.kashmoni.radar.app.ui.newAlert
+import com.kashmoni.radar.app.ui.theme.Hairline
 import com.kashmoni.radar.app.ui.theme.KashMoniRadarTheme
 import com.kashmoni.radar.app.ui.theme.TextMid
 import com.kashmoni.radar.core.alert.AlertRule
@@ -63,19 +71,20 @@ class MainActivity : ComponentActivity() {
 }
 
 private enum class Tab(val label: String, val icon: ImageVector) {
-    Radar("Radar", Icons.Filled.Home),
-    Markets("Markets", Icons.Filled.Search),
-    Decide("Decide", Icons.Filled.Star),
-    Alerts("Alerts", Icons.Filled.Notifications),
-    Journal("Journal", Icons.Filled.List),
+    Markets("Markets", Icons.Outlined.Search),
+    Decide("Decide", Icons.Outlined.Star),
+    Strategies("Strategies", Icons.Outlined.List),
+    Alerts("Alerts", Icons.Outlined.Notifications),
+    Journal("Journal", Icons.Outlined.DateRange),
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RadarApp() {
     val context = LocalContext.current
-    var tab by remember { mutableStateOf(Tab.Radar) }
+    var tab by rememberSaveable { mutableStateOf(Tab.Markets) }
     var editing by remember { mutableStateOf<AlertRule?>(null) }
+    var settings by rememberSaveable { mutableStateOf(false) }
 
     val notifPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     val askNotifications = {
@@ -98,46 +107,61 @@ fun RadarApp() {
         }
         return
     }
+    if (settings) {
+        BackHandler { settings = false }
+        Scaffold { padding ->
+            Box(Modifier.fillMaxSize().padding(padding)) {
+                SettingsScreen(onBack = { settings = false }, onAskNotifications = askNotifications)
+            }
+        }
+        return
+    }
 
     Scaffold(
         topBar = {
             TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(),
-                title = {
-                    Column {
-                        Text("Kash Moni Radar", fontWeight = FontWeight.SemiBold, fontSize = 19.sp)
-                        Text(
-                            text = "Know the setup before the move.",
-                            fontSize = 12.sp,
-                            color = TextMid,
-                        )
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
+                title = { Text(tab.label, style = MaterialTheme.typography.titleLarge) },
+                actions = {
+                    IconButton(onClick = { settings = true }) {
+                        Icon(Icons.Outlined.Settings, contentDescription = "Settings", tint = TextMid)
                     }
                 },
             )
         },
         bottomBar = {
-            NavigationBar {
-                Tab.entries.forEach { entry ->
-                    NavigationBarItem(
-                        selected = tab == entry,
-                        onClick = { tab = entry },
-                        icon = { Icon(entry.icon, contentDescription = entry.label) },
-                        label = { Text(entry.label, fontSize = 11.sp) },
-                    )
+            Column {
+                HorizontalDivider(color = Hairline)
+                NavigationBar(containerColor = MaterialTheme.colorScheme.background, tonalElevation = 0.dp) {
+                    Tab.entries.forEach { entry ->
+                        NavigationBarItem(
+                            selected = tab == entry,
+                            onClick = { tab = entry },
+                            icon = { Icon(entry.icon, contentDescription = entry.label) },
+                            label = { Text(entry.label, fontSize = 11.sp) },
+                            colors = NavigationBarItemDefaults.colors(
+                                selectedIconColor = MaterialTheme.colorScheme.primary,
+                                selectedTextColor = MaterialTheme.colorScheme.primary,
+                                indicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.10f),
+                                unselectedIconColor = TextMid,
+                                unselectedTextColor = TextMid,
+                            ),
+                        )
+                    }
                 }
             }
         },
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
             when (tab) {
-                Tab.Radar -> RadarScreen(
-                    onAskNotifications = askNotifications,
-                    onOpenAlerts = { tab = Tab.Alerts },
-                    onNewAlert = { editing = newAlert() },
-                )
                 Tab.Markets -> MarketsScreen(onNewAlert = { symbol, tf -> editing = newAlert(symbol, tf) })
                 Tab.Decide -> DecideScreen(onSetAlert = { editing = it })
-                Tab.Alerts -> AlertsScreen(onEdit = { editing = it }, onNew = { editing = newAlert() })
+                Tab.Strategies -> StrategiesScreen(onSetAlert = { editing = it })
+                Tab.Alerts -> AlertsScreen(
+                    onEdit = { editing = it },
+                    onNew = { editing = newAlert() },
+                    onOpenSettings = { settings = true },
+                )
                 Tab.Journal -> JournalScreen()
             }
         }

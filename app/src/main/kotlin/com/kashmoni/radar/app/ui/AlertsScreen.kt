@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
@@ -37,6 +38,8 @@ import androidx.compose.ui.unit.sp
 import com.kashmoni.radar.app.Radar
 import com.kashmoni.radar.app.service.RadarService
 import com.kashmoni.radar.app.ui.theme.DangerRed
+import com.kashmoni.radar.app.ui.theme.OkGreen
+import com.kashmoni.radar.app.ui.theme.WarnAmber
 import com.kashmoni.radar.app.ui.theme.RadarGold
 import com.kashmoni.radar.app.ui.theme.SignalTeal
 import com.kashmoni.radar.app.ui.theme.TextMid
@@ -46,11 +49,31 @@ import com.kashmoni.radar.core.market.Timeframe
 
 /** Alerts tab: every saved alert with an on/off switch. Tap one to edit it. */
 @Composable
-fun AlertsScreen(onEdit: (AlertRule) -> Unit, onNew: () -> Unit) {
+fun AlertsScreen(onEdit: (AlertRule) -> Unit, onNew: () -> Unit, onOpenSettings: () -> Unit) {
     val context = LocalContext.current
     val rules by Radar.alerts.rules.collectAsState()
+    val status by Radar.engine.status.collectAsState()
+    val setupOk = rememberSetupOk()
     var confirmDelete by remember { mutableStateOf<AlertRule?>(null) }
 
+    Column(Modifier.fillMaxSize()) {
+    // Monitoring bar: one line of status + a nudge when the phone isn't set up for background alerts.
+    Row(
+        Modifier.fillMaxWidth().clickable { onOpenSettings() }.padding(horizontal = 16.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Pill(if (status.running) "● Watching" else "○ Off", if (status.running) OkGreen else TextMid)
+        Spacer(Modifier.width(8.dp))
+        Text(
+            when {
+                !setupOk -> "Tap to finish phone setup so alerts can reach you"
+                status.lastCheckAt > 0 -> "Last check ${formatClock(status.lastCheckAt)}"
+                else -> "Switch an alert on to start"
+            },
+            fontSize = 12.sp,
+            color = if (!setupOk) WarnAmber else TextMid,
+        )
+    }
     Box(Modifier.fillMaxSize()) {
         if (rules.isEmpty()) {
             Column(
@@ -111,9 +134,11 @@ fun AlertsScreen(onEdit: (AlertRule) -> Unit, onNew: () -> Unit) {
             onClick = onNew,
             icon = { Icon(Icons.Filled.Add, contentDescription = null) },
             text = { Text("New alert") },
-            containerColor = RadarGold,
+            containerColor = androidx.compose.material3.MaterialTheme.colorScheme.primary,
+            contentColor = androidx.compose.material3.MaterialTheme.colorScheme.onPrimary,
             modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
         )
+    }
     }
 
     confirmDelete?.let { rule ->

@@ -269,12 +269,14 @@ private fun ConditionHeader(m: MarketState, tf: Timeframe) {
     }
 }
 
+@Composable
 private fun biasColor(b: BiasTag): Color = when (b) {
     BiasTag.UP -> OkGreen
     BiasTag.DOWN -> DangerRed
     BiasTag.NEUTRAL -> WarnAmber
 }
 
+@Composable
 private fun scoreColor(score: Int): Color = when {
     score >= 70 -> OkGreen
     score >= Ranker.NO_EDGE_BELOW -> RadarGold
