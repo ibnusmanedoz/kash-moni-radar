@@ -1,0 +1,137 @@
+package com.kashmoni.radar.app.ui
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.kashmoni.radar.app.Radar
+import com.kashmoni.radar.app.service.RadarService
+import com.kashmoni.radar.app.ui.theme.DangerRed
+import com.kashmoni.radar.app.ui.theme.RadarGold
+import com.kashmoni.radar.app.ui.theme.SignalTeal
+import com.kashmoni.radar.app.ui.theme.TextMid
+import com.kashmoni.radar.core.alert.AlertRule
+import com.kashmoni.radar.core.alert.Trigger
+import com.kashmoni.radar.core.market.Timeframe
+
+/** Alerts tab: every saved alert with an on/off switch. Tap one to edit it. */
+@Composable
+fun AlertsScreen(onEdit: (AlertRule) -> Unit, onNew: () -> Unit) {
+    val context = LocalContext.current
+    val rules by Radar.alerts.rules.collectAsState()
+    var confirmDelete by remember { mutableStateOf<AlertRule?>(null) }
+
+    Box(Modifier.fillMaxSize()) {
+        if (rules.isEmpty()) {
+            Column(
+                Modifier.fillMaxSize().padding(24.dp),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text("No alerts yet", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(6.dp))
+                Hint("Tap “New alert” to watch a price level or any indicator combination — MT5 settings by default.")
+            }
+        } else {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                item { Spacer(Modifier.height(4.dp)) }
+                items(rules, key = { it.id }) { rule ->
+                    SectionCard(modifier = Modifier.clickable { onEdit(rule) }) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(rule.name.ifBlank { rule.symbol }, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                                Text(
+                                    "${rule.symbol} · ${Timeframe.of(rule.timeframeMin).label} · ${rule.trigger.label}" +
+                                        if (!rule.repeat) " · once" else "",
+                                    fontSize = 12.sp,
+                                    color = TextMid,
+                                )
+                            }
+                            Switch(
+                                checked = rule.enabled,
+                                onCheckedChange = { on ->
+                                    Radar.alerts.setEnabled(rule.id, on)
+                                    Radar.engine.reset()
+                                    if (on) RadarService.start(context)
+                                },
+                            )
+                        }
+                        Text(rule.summary(), fontSize = 13.sp, lineHeight = 18.sp)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                if (rule.fireCount > 0) "Fired ${rule.fireCount}× · last ${formatTime(rule.lastFiredAt)}" else "Not fired yet",
+                                fontSize = 11.sp,
+                                color = if (rule.fireCount > 0) SignalTeal else TextMid,
+                                modifier = Modifier.weight(1f),
+                            )
+                            IconButton(onClick = { confirmDelete = rule }) {
+                                Icon(Icons.Filled.Delete, contentDescription = "Delete", tint = TextMid)
+                            }
+                        }
+                    }
+                }
+                item { Spacer(Modifier.height(88.dp)) }
+            }
+        }
+
+        ExtendedFloatingActionButton(
+            onClick = onNew,
+            icon = { Icon(Icons.Filled.Add, contentDescription = null) },
+            text = { Text("New alert") },
+            containerColor = RadarGold,
+            modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
+        )
+    }
+
+    confirmDelete?.let { rule ->
+        AlertDialog(
+            onDismissRequest = { confirmDelete = null },
+            title = { Text("Delete alert?") },
+            text = { Text("“${rule.name.ifBlank { rule.symbol }}” will be removed. Its journal entries stay.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    Radar.alerts.delete(rule.id)
+                    Radar.engine.reset()
+                    confirmDelete = null
+                }) { Text("Delete", color = DangerRed) }
+            },
+            dismissButton = { TextButton(onClick = { confirmDelete = null }) { Text("Cancel") } },
+        )
+    }
+}
+
+/** True when an alert would be checked on the forming bar. */
+val AlertRule.isIntrabar: Boolean get() = trigger == Trigger.INTRABAR

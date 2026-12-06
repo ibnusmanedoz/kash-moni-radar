@@ -1,0 +1,513 @@
+package com.kashmoni.radar.app.ui
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.kashmoni.radar.app.Radar
+import com.kashmoni.radar.app.service.RadarService
+import com.kashmoni.radar.app.ui.theme.DangerRed
+import com.kashmoni.radar.app.ui.theme.OkGreen
+import com.kashmoni.radar.app.ui.theme.RadarGold
+import com.kashmoni.radar.app.ui.theme.SignalTeal
+import com.kashmoni.radar.app.ui.theme.TextMid
+import com.kashmoni.radar.app.ui.theme.WarnAmber
+import com.kashmoni.radar.core.alert.AlertEvaluator
+import com.kashmoni.radar.core.alert.AlertRule
+import com.kashmoni.radar.core.alert.Band
+import com.kashmoni.radar.core.alert.Compare
+import com.kashmoni.radar.core.alert.Condition
+import com.kashmoni.radar.core.alert.Cross
+import com.kashmoni.radar.core.alert.MaKind
+import com.kashmoni.radar.core.alert.Match
+import com.kashmoni.radar.core.alert.Snapshot
+import com.kashmoni.radar.core.alert.StochLine
+import com.kashmoni.radar.core.alert.Trigger
+import com.kashmoni.radar.core.market.Instruments
+import com.kashmoni.radar.core.market.Timeframe
+import kotlinx.coroutines.launch
+import java.util.UUID
+
+fun newAlert(symbol: String = "BTCUSDT", timeframeMin: Int = 15): AlertRule = AlertRule(
+    id = UUID.randomUUID().toString(),
+    name = "",
+    symbol = symbol,
+    timeframeMin = timeframeMin,
+    conditions = emptyList(),
+    createdAt = System.currentTimeMillis() / 1000,
+)
+
+/** Result of "Test now". */
+private sealed interface TestState {
+    data object Idle : TestState
+    data object Running : TestState
+    data class Done(val fired: Boolean, val checks: List<Pair<String, Boolean>>, val snap: Snapshot?, val bar: Long) : TestState
+    data class Failed(val message: String) : TestState
+}
+
+@Composable
+fun AlertBuilderScreen(initial: AlertRule, onClose: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var rule by remember { mutableStateOf(initial) }
+    var pickSymbol by remember { mutableStateOf(false) }
+    var addingType by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf<Pair<Int, Condition>?>(null) }   // index (-1 = new) to draft
+    var test by remember { mutableStateOf<TestState>(TestState.Idle) }
+    var lastPrice by remember { mutableStateOf<Double?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val isNew = Radar.alerts.get(initial.id) == null
+
+    fun runTest() {
+        val inst = Instruments.resolve(rule.symbol)
+        if (inst == null) { test = TestState.Failed("Unknown symbol ${rule.symbol}"); return }
+        test = TestState.Running
+        scope.launch {
+            test = try {
+                val series = Radar.market.candles(inst, rule.timeframeMin, limit = 300)
+                val now = System.currentTimeMillis() / 1000
+                lastPrice = series.last()?.close
+                val out = AlertEvaluator.check(rule, series, now)
+                val closed = if (rule.trigger == Trigger.ON_CLOSE) AlertEvaluator.closedBars(series, now) else series
+                if (out == null) TestState.Failed("Add at least one condition.")
+                else TestState.Done(out.fired, out.checks, Snapshot.of(closed), out.barTime)
+            } catch (e: Exception) {
+                TestState.Failed(e.message ?: "Feed unreachable")
+            }
+        }
+    }
+
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onClose) { Icon(Icons.Filled.ArrowBack, contentDescription = "Back") }
+            Text(if (isNew) "New alert" else "Edit alert", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            TextButton(onClick = {
+                val inst = Instruments.resolve(rule.symbol)
+                error = when {
+                    inst == null -> "Pick a valid symbol."
+                    rule.conditions.isEmpty() -> "Add at least one condition."
+                    else -> null
+                }
+                if (error == null) {
+                    val name = rule.name.ifBlank { "${rule.symbol} ${Timeframe.of(rule.timeframeMin).label}" }
+                    // Editing what an alert watches re-arms it, so a changed alert can fire on the current bar.
+                    val changed = !isNew && (rule.symbol != initial.symbol || rule.timeframeMin != initial.timeframeMin ||
+                        rule.conditions != initial.conditions || rule.trigger != initial.trigger)
+                    val toSave = rule.copy(
+                        name = name,
+                        symbol = inst!!.symbol,
+                        lastFiredBar = if (changed) 0 else rule.lastFiredBar,
+                        fireCount = if (changed && !rule.repeat) 0 else rule.fireCount,
+                    )
+                    Radar.alerts.upsert(toSave)
+                    Radar.engine.reset()
+                    if (toSave.enabled) RadarService.start(context)
+                    onClose()
+                }
+            }) { Text("Save", color = RadarGold, fontWeight = FontWeight.SemiBold) }
+        }
+
+        Column(
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            error?.let { Text(it, color = DangerRed, fontSize = 13.sp) }
+
+            SectionCard(title = "What to watch", accent = RadarGold) {
+                OutlinedTextField(
+                    value = rule.name,
+                    onValueChange = { rule = rule.copy(name = it) },
+                    label = { Text("Name (optional)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedButton(onClick = { pickSymbol = true }, modifier = Modifier.fillMaxWidth()) {
+                    val inst = Instruments.resolve(rule.symbol)
+                    Text("Symbol: ${rule.symbol}" + (inst?.let { " · ${it.label}" } ?: " (unknown)"))
+                }
+                Text("Timeframe", fontSize = 12.sp, color = TextMid)
+                ChoiceChips(Timeframe.entries, Timeframe.of(rule.timeframeMin), { it.label }) {
+                    rule = rule.copy(timeframeMin = it.minutes)
+                }
+            }
+
+            SectionCard(title = "Conditions", accent = SignalTeal) {
+                if (rule.conditions.isEmpty()) Hint("No conditions yet. Add a price level, an indicator, or both.")
+                rule.conditions.forEachIndexed { index, c ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            (if (index > 0) (if (rule.match == Match.ALL) "AND  " else "OR  ") else "") + c.describe(),
+                            fontSize = 14.sp,
+                            modifier = Modifier.weight(1f),
+                        )
+                        IconButton(onClick = { editing = index to c }) { Icon(Icons.Filled.Edit, contentDescription = "Edit") }
+                        IconButton(onClick = { rule = rule.copy(conditions = rule.conditions.filterIndexed { i, _ -> i != index }) }) {
+                            Icon(Icons.Filled.Delete, contentDescription = "Remove", tint = TextMid)
+                        }
+                    }
+                }
+                Button(onClick = { addingType = true }) { Text("Add condition") }
+                if (rule.conditions.size > 1) {
+                    Text("Fire when", fontSize = 12.sp, color = TextMid)
+                    ChoiceChips(Match.entries, rule.match, { it.label }) { rule = rule.copy(match = it) }
+                }
+            }
+
+            SectionCard(title = "When to fire", accent = MaterialTheme.colorScheme.secondary) {
+                ChoiceChips(Trigger.entries, rule.trigger, { it.label }) { rule = rule.copy(trigger = it) }
+                Hint(
+                    if (rule.trigger == Trigger.ON_CLOSE) "Checked on the bar that just closed — like MT5's “new bar”. No repaint."
+                    else "Checked every ~30 s on the forming bar. Fires sooner, at most once per bar, may repaint.",
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Keep alerting (repeat)", modifier = Modifier.weight(1f))
+                    Switch(checked = rule.repeat, onCheckedChange = { rule = rule.copy(repeat = it) })
+                }
+                if (!rule.repeat) Hint("Fires once, then switches itself off. Switch it on again to re-arm.")
+                IntField("Cooldown after firing (minutes, 0 = none)", rule.cooldownMin, { rule = rule.copy(cooldownMin = it) }, Modifier.fillMaxWidth(), min = 0)
+            }
+
+            SectionCard(title = "Test now", accent = OkGreen) {
+                Hint("Runs this alert on live candles right now, exactly as the background engine will.")
+                OutlinedButton(onClick = { runTest() }, enabled = test != TestState.Running) { Text("Test on live data") }
+                when (val t = test) {
+                    TestState.Idle -> {}
+                    TestState.Running -> CircularProgressIndicator(Modifier.width(28.dp).height(28.dp))
+                    is TestState.Failed -> Text(t.message, color = WarnAmber, fontSize = 13.sp)
+                    is TestState.Done -> {
+                        Text(
+                            if (t.fired) "Would fire now" else "Would not fire now",
+                            color = if (t.fired) OkGreen else TextMid,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Hint("Bar ${formatTime(t.bar)}")
+                        t.checks.forEach { (text, ok) ->
+                            Text((if (ok) "✓ " else "✗ ") + text, color = if (ok) OkGreen else TextMid, fontSize = 13.sp)
+                        }
+                        val inst = Instruments.resolve(rule.symbol)
+                        if (t.snap != null && inst != null) {
+                            HorizontalDivider()
+                            SnapshotTable(inst, t.snap)
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(24.dp))
+        }
+    }
+
+    if (pickSymbol) {
+        SymbolPicker(
+            current = rule.symbol,
+            onPick = { rule = rule.copy(symbol = it); pickSymbol = false; test = TestState.Idle },
+            onDismiss = { pickSymbol = false },
+        )
+    }
+    if (addingType) {
+        ConditionTypePicker(
+            onPick = { c -> addingType = false; editing = -1 to withPrice(c, lastPrice) },
+            onDismiss = { addingType = false },
+        )
+    }
+    editing?.let { (index, draft) ->
+        ConditionDialog(
+            initial = draft,
+            onSave = { c ->
+                rule = rule.copy(
+                    conditions = if (index < 0) rule.conditions + c else rule.conditions.mapIndexed { i, old -> if (i == index) c else old },
+                )
+                editing = null
+                test = TestState.Idle
+            },
+            onDismiss = { editing = null },
+        )
+    }
+}
+
+/** Pre-fill price conditions with the last known price so the user only nudges it. */
+private fun withPrice(c: Condition, price: Double?): Condition {
+    val p = price ?: return c
+    return when (c) {
+        is Condition.PriceCross -> c.copy(level = p)
+        is Condition.PriceCompare -> c.copy(level = p)
+        is Condition.PriceTouch -> c.copy(level = p)
+        else -> c
+    }
+}
+
+private val conditionTemplates: List<Pair<String, Condition>> = listOf(
+    "Price crosses a level" to Condition.PriceCross(0.0, Cross.ABOVE),
+    "Price is above / below a level" to Condition.PriceCompare(0.0, Compare.GREATER),
+    "Price touches a level" to Condition.PriceTouch(0.0),
+    "RSI crosses a level" to Condition.RsiCross(30.0, Cross.ABOVE),
+    "RSI is above / below" to Condition.RsiCompare(30.0, Compare.LESS),
+    "Stochastic %K crosses %D" to Condition.StochCross(Cross.ABOVE, zone = 20.0),
+    "Stochastic is above / below" to Condition.StochCompare(20.0, Compare.LESS),
+    "MACD crosses signal" to Condition.MacdSignalCross(Cross.ABOVE),
+    "MACD crosses zero" to Condition.MacdZeroCross(Cross.ABOVE),
+    "Moving average cross (EMA/SMA)" to Condition.MaCross(20, 50, Cross.ABOVE, MaKind.EMA),
+    "Price crosses a moving average" to Condition.PriceMaCross(20, Cross.ABOVE, MaKind.EMA),
+    "Price crosses a Bollinger band" to Condition.BollingerCross(Band.LOWER, Cross.BELOW),
+    "ADX is above / below" to Condition.AdxCompare(25.0, Compare.GREATER),
+    "+DI crosses −DI" to Condition.DiCross(Cross.ABOVE),
+)
+
+@Composable
+private fun ConditionTypePicker(onPick: (Condition) -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Add condition") },
+        text = {
+            LazyColumn(Modifier.heightIn(max = 420.dp)) {
+                items(conditionTemplates) { (label, c) ->
+                    Text(
+                        label,
+                        fontSize = 15.sp,
+                        modifier = Modifier.fillMaxWidth().clickable { onPick(c) }.padding(vertical = 12.dp),
+                    )
+                    HorizontalDivider()
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+@Composable
+private fun SymbolPicker(current: String, onPick: (String) -> Unit, onDismiss: () -> Unit) {
+    var q by remember { mutableStateOf("") }
+    val query = q.trim()
+    val matches = Instruments.all.filter {
+        query.isEmpty() || it.symbol.contains(query, true) || it.label.contains(query, true)
+    }
+    val custom = Instruments.resolve(query)?.takeIf { c -> matches.none { it.symbol == c.symbol } }
+    val list = listOfNotNull(custom) + matches
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Symbol") },
+        text = {
+            Column {
+                OutlinedTextField(
+                    value = q,
+                    onValueChange = { q = it },
+                    label = { Text("Search, or type any Binance pair") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Hint("Add .P for futures, e.g. PEPEUSDT.P")
+                LazyColumn(Modifier.heightIn(max = 360.dp)) {
+                    items(list, key = { it.symbol }) { inst ->
+                        Row(
+                            Modifier.fillMaxWidth().clickable { onPick(inst.symbol) }.padding(vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    inst.symbol,
+                                    fontWeight = if (inst.symbol == current) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (inst.symbol == current) RadarGold else MaterialTheme.colorScheme.onSurface,
+                                )
+                                Text("${inst.label} · ${inst.market.label}", fontSize = 11.sp, color = TextMid)
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+/** Edits one condition's parameters. MT5 defaults are pre-filled; "MT5 defaults" resets the periods. */
+@Composable
+private fun ConditionDialog(initial: Condition, onSave: (Condition) -> Unit, onDismiss: () -> Unit) {
+    var c by remember { mutableStateOf(initial) }
+    var version by remember { mutableStateOf(0) }   // bumps to reset the text fields after "MT5 defaults"
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Condition") },
+        text = {
+            Column(
+                Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(c.describe(), fontWeight = FontWeight.SemiBold, color = SignalTeal)
+                androidx.compose.runtime.key(version) {
+                    ConditionFields(c) { c = it }
+                }
+                if (hasPeriods(c)) {
+                    TextButton(onClick = { c = mt5Defaults(c); version++ }) { Text("Reset periods to MT5 defaults") }
+                }
+            }
+        },
+        confirmButton = { Button(onClick = { onSave(c) }) { Text("Done") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+private fun hasPeriods(c: Condition) = c !is Condition.PriceCross && c !is Condition.PriceCompare && c !is Condition.PriceTouch
+
+private fun mt5Defaults(c: Condition): Condition = when (c) {
+    is Condition.RsiCross -> c.copy(period = 14)
+    is Condition.RsiCompare -> c.copy(period = 14)
+    is Condition.StochCross -> c.copy(k = 14, d = 3, slowing = 3)
+    is Condition.StochCompare -> c.copy(k = 14, d = 3, slowing = 3)
+    is Condition.MacdSignalCross -> c.copy(fast = 12, slow = 26, signal = 9)
+    is Condition.MacdZeroCross -> c.copy(fast = 12, slow = 26, signal = 9)
+    is Condition.BollingerCross -> c.copy(period = 20, deviation = 2.0)
+    is Condition.AdxCompare -> c.copy(period = 14)
+    is Condition.DiCross -> c.copy(period = 14)
+    else -> c
+}
+
+@Composable
+private fun CrossChips(value: Cross, onChange: (Cross) -> Unit) =
+    ChoiceChips(Cross.entries, value, { it.label }, onChange)
+
+@Composable
+private fun CompareChips(value: Compare, onChange: (Compare) -> Unit) =
+    ChoiceChips(Compare.entries, value, { it.label }, onChange)
+
+@Composable
+private fun ConditionFields(c: Condition, onChange: (Condition) -> Unit) {
+    val wide = Modifier.fillMaxWidth()
+    when (c) {
+        is Condition.PriceCross -> {
+            CrossChips(c.cross) { onChange(c.copy(cross = it)) }
+            NumberField("Price level", c.level, { onChange(c.copy(level = it)) }, wide)
+        }
+        is Condition.PriceCompare -> {
+            CompareChips(c.compare) { onChange(c.copy(compare = it)) }
+            NumberField("Price level", c.level, { onChange(c.copy(level = it)) }, wide)
+        }
+        is Condition.PriceTouch -> {
+            NumberField("Price level", c.level, { onChange(c.copy(level = it)) }, wide)
+            Hint("Fires when the bar's high–low range reaches the level. Best with “intra-candle”.")
+        }
+        is Condition.RsiCross -> {
+            CrossChips(c.cross) { onChange(c.copy(cross = it)) }
+            NumberField("RSI level", c.level, { onChange(c.copy(level = it)) }, wide)
+            IntField("RSI period", c.period, { onChange(c.copy(period = it)) }, wide)
+        }
+        is Condition.RsiCompare -> {
+            CompareChips(c.compare) { onChange(c.copy(compare = it)) }
+            NumberField("RSI level", c.level, { onChange(c.copy(level = it)) }, wide)
+            IntField("RSI period", c.period, { onChange(c.copy(period = it)) }, wide)
+        }
+        is Condition.StochCross -> {
+            CrossChips(c.cross) { onChange(c.copy(cross = it)) }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Only from the extreme zone", modifier = Modifier.weight(1f))
+                Switch(checked = c.zone != null, onCheckedChange = { onChange(c.copy(zone = if (it) 20.0 else null)) })
+            }
+            c.zone?.let { z ->
+                NumberField("Zone (20 = below 20 / above 80)", z, { onChange(c.copy(zone = it)) }, wide)
+            }
+            StochPeriods(c.k, c.d, c.slowing) { k, d, s -> onChange(c.copy(k = k, d = d, slowing = s)) }
+        }
+        is Condition.StochCompare -> {
+            ChoiceChips(StochLine.entries, c.line, { it.label }) { onChange(c.copy(line = it)) }
+            CompareChips(c.compare) { onChange(c.copy(compare = it)) }
+            NumberField("Level", c.level, { onChange(c.copy(level = it)) }, wide)
+            StochPeriods(c.k, c.d, c.slowing) { k, d, s -> onChange(c.copy(k = k, d = d, slowing = s)) }
+        }
+        is Condition.MacdSignalCross -> {
+            CrossChips(c.cross) { onChange(c.copy(cross = it)) }
+            MacdPeriods(c.fast, c.slow, c.signal) { f, s, g -> onChange(c.copy(fast = f, slow = s, signal = g)) }
+        }
+        is Condition.MacdZeroCross -> {
+            CrossChips(c.cross) { onChange(c.copy(cross = it)) }
+            MacdPeriods(c.fast, c.slow, c.signal) { f, s, g -> onChange(c.copy(fast = f, slow = s, signal = g)) }
+        }
+        is Condition.MaCross -> {
+            ChoiceChips(MaKind.entries, c.kind, { it.name }) { onChange(c.copy(kind = it)) }
+            CrossChips(c.cross) { onChange(c.copy(cross = it)) }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                IntField("Fast", c.fast, { onChange(c.copy(fast = it)) }, Modifier.weight(1f))
+                IntField("Slow", c.slow, { onChange(c.copy(slow = it)) }, Modifier.weight(1f))
+            }
+        }
+        is Condition.PriceMaCross -> {
+            ChoiceChips(MaKind.entries, c.kind, { it.name }) { onChange(c.copy(kind = it)) }
+            CrossChips(c.cross) { onChange(c.copy(cross = it)) }
+            IntField("Period", c.period, { onChange(c.copy(period = it)) }, wide)
+        }
+        is Condition.BollingerCross -> {
+            ChoiceChips(Band.entries, c.band, { it.label }) { onChange(c.copy(band = it)) }
+            CrossChips(c.cross) { onChange(c.copy(cross = it)) }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                IntField("Period", c.period, { onChange(c.copy(period = it)) }, Modifier.weight(1f))
+                NumberField("Deviation", c.deviation, { onChange(c.copy(deviation = it)) }, Modifier.weight(1f))
+            }
+        }
+        is Condition.AdxCompare -> {
+            CompareChips(c.compare) { onChange(c.copy(compare = it)) }
+            NumberField("ADX level", c.level, { onChange(c.copy(level = it)) }, wide)
+            IntField("ADX period", c.period, { onChange(c.copy(period = it)) }, wide)
+        }
+        is Condition.DiCross -> {
+            CrossChips(c.cross) { onChange(c.copy(cross = it)) }
+            Hint("“crosses above” = +DI crosses above −DI (bullish).")
+            IntField("ADX period", c.period, { onChange(c.copy(period = it)) }, wide)
+        }
+    }
+}
+
+@Composable
+private fun StochPeriods(k: Int, d: Int, s: Int, onChange: (Int, Int, Int) -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        IntField("%K", k, { onChange(it, d, s) }, Modifier.weight(1f))
+        IntField("%D", d, { onChange(k, it, s) }, Modifier.weight(1f))
+        IntField("Slowing", s, { onChange(k, d, it) }, Modifier.weight(1f))
+    }
+}
+
+@Composable
+private fun MacdPeriods(f: Int, s: Int, g: Int, onChange: (Int, Int, Int) -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        IntField("Fast", f, { onChange(it, s, g) }, Modifier.weight(1f))
+        IntField("Slow", s, { onChange(f, it, g) }, Modifier.weight(1f))
+        IntField("Signal", g, { onChange(f, s, it) }, Modifier.weight(1f))
+    }
+}

@@ -105,9 +105,9 @@ Each has a **Use MT5 defaults** flag (ON by default) exposed in the alert builde
 | Indicator | MT5 defaults | Implementation notes (parity critical) |
 |---|---|---|
 | **RSI** | period 14, applied Close | Wilder smoothing (`alpha = 1/period`), seeded with SMA of first 14 changes; **not** Cutler/SMMA variants |
-| **Stochastic** | %K 14, %D 3, slowing 3 | MT5 = fast %K smoothed by `slowing` (SMA), then %D = SMA(%K, 3); MT5 uses High/Low range, no price-field option |
-| **MACD** | fast 12, slow 26, signal 9, Close | EMAs of Close; MACD line = fast−slow; signal = EMA9 of MACD line; histogram = MACD − signal |
-| **ADX / +DI / −DI** | period 14 | Wilder: TR-smoothed `+DM/−DM`, DI = 100·smoothedDM/smoothedTR, DX, then Wilder-smoothed ADX |
+| **Stochastic** | %K 14, %D 3, slowing 3 | MT5 = **ratio of sums** over `slowing` bars: %K = 100·Σ(close−LL)/Σ(HH−LL); %D = SMA(%K, 3); flat range → 100 |
+| **MACD** | fast 12, slow 26, signal 9, Close | EMAs of Close; MACD line = fast−slow; signal = **SMA**(9) of MACD line (MT5 iMACD); histogram = MACD − signal |
+| **ADX / +DI / −DI** | period 14 | MT5 **iADX** (not iADXWilder): per-bar DI = 100·DM/TR, then EMA(14) of +DI/−DI, DX, EMA(14) of DX; NaN for the first 2·period bars |
 | **ATR** | period 14 | Wilder TR smoothing (not SMA) |
 | **Bollinger Bands** | period 20, shift 0, deviation 2, Close | **SMA** basis (MT5 uses SMA, not EMA), bands = basis ± 2·σ (population σ) |
 | **EMA / SMA** | any period | Standard; EMA seeded with SMA |

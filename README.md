@@ -109,8 +109,8 @@ cached key: `RADAR_KEYSTORE_BASE64`, `RADAR_KEYSTORE_PASSWORD`, `RADAR_KEY_ALIAS
 |---|---|---|
 | M0 | Spec, strategy catalog, identity, icon set | ✅ done |
 | M1 | Gradle skeleton + CI shipping a signed APK | ✅ done (build #2 green, 14 parity tests passing) |
-| M2 | `core` indicators + MT5 parity tests | ⏳ RSI + ATR + MAs done → Stoch, MACD, ADX, BB, SuperTrend, PSAR, Ichimoku |
-| M3 | Feeds + candles + condition engine | ⏳ |
-| M4 | Alerts + notifications + background service | ⏳ |
-| M5 | Strategy catalog + backtester + Decide screen | ⏳ |
+| M2 | `core` indicators + MT5 parity tests | ✅ RSI, ATR, MAs, Stochastic, MACD, ADX/±DI, Bollinger (30 tests) · SuperTrend, PSAR, Ichimoku later |
+| M3 | Feeds + candles + condition engine | ✅ Binance spot/futures + Deriv (forex, metals, synthetics) live; 14 condition types, AND/OR |
+| M4 | Alerts + notifications + background service | ✅ on-close / intra-candle, once-per-bar, one-shot, cooldown, boot restart, journal |
+| M5 | Strategy catalog + backtester + Decide screen | ⏳ next |
 | M6 | Journal + polish + release | ⏳ |

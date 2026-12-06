@@ -1,0 +1,211 @@
+package com.kashmoni.radar.app.ui
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.kashmoni.radar.app.Radar
+import com.kashmoni.radar.app.ui.theme.DangerRed
+import com.kashmoni.radar.app.ui.theme.MonoNumber
+import com.kashmoni.radar.app.ui.theme.OkGreen
+import com.kashmoni.radar.app.ui.theme.TextMid
+import com.kashmoni.radar.app.ui.theme.WarnAmber
+import com.kashmoni.radar.core.alert.Snapshot
+import com.kashmoni.radar.core.alert.Trend
+import com.kashmoni.radar.core.market.Instrument
+import com.kashmoni.radar.core.market.Instruments
+import com.kashmoni.radar.core.market.MarketClass
+import com.kashmoni.radar.core.market.Timeframe
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+
+/** At most a few symbols load at once, so scrolling the list doesn't flood the network. */
+private val loadGate = Semaphore(4)
+
+private sealed interface Quote {
+    data object Loading : Quote
+    data class Ready(val snap: Snapshot) : Quote
+    data class Failed(val message: String) : Quote
+}
+
+private suspend fun loadQuote(instrument: Instrument, tf: Int): Quote = loadGate.withPermit {
+    try {
+        val series = Radar.market.candles(instrument, tf, limit = 300, maxAgeSec = 30)
+        Snapshot.of(series)?.let { Quote.Ready(it) } ?: Quote.Failed("no data")
+    } catch (e: Exception) {
+        Quote.Failed(e.message ?: "unreachable")
+    }
+}
+
+fun trendColor(t: Trend) = when (t) {
+    Trend.UP -> OkGreen
+    Trend.DOWN -> DangerRed
+    Trend.RANGE -> WarnAmber
+    Trend.WARMING -> TextMid
+}
+
+@Composable
+fun MarketsScreen(onNewAlert: (symbol: String, timeframeMin: Int) -> Unit) {
+    var tf by remember { mutableStateOf(Timeframe.M15) }
+    var market by remember { mutableStateOf<MarketClass?>(null) }
+    var query by remember { mutableStateOf("") }
+    var reload by remember { mutableIntStateOf(0) }
+    var detail by remember { mutableStateOf<Pair<Instrument, Snapshot>?>(null) }
+
+    val q = query.trim()
+    val list = remember(market, q) {
+        val base = Instruments.all.filter { market == null || it.market == market }
+        val filtered = if (q.isEmpty()) base else base.filter {
+            it.symbol.contains(q, ignoreCase = true) || it.label.contains(q, ignoreCase = true)
+        }
+        // A Binance pair that isn't in the catalog (e.g. PEPEUSDT) can still be watched.
+        val custom = Instruments.resolve(q)?.takeIf { c -> filtered.none { it.symbol == c.symbol } }
+        if (custom != null) listOf(custom) + filtered else filtered
+    }
+
+    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+        Spacer(Modifier.height(8.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                label = { Text("Search or type a Binance pair") },
+                singleLine = true,
+                modifier = Modifier.weight(1f),
+            )
+            IconButton(onClick = { reload++ }) { Icon(Icons.Filled.Refresh, contentDescription = "Refresh") }
+        }
+        Spacer(Modifier.height(6.dp))
+        ChoiceChips(listOf<MarketClass?>(null) + MarketClass.entries, market, { it?.label ?: "All" }) { market = it }
+        ChoiceChips(Timeframe.entries, tf, { it.label }) { tf = it }
+        Spacer(Modifier.height(4.dp))
+
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(0.dp), modifier = Modifier.fillMaxSize()) {
+            items(list, key = { it.symbol }) { inst ->
+                var quote by remember(inst.symbol, tf, reload) { mutableStateOf<Quote>(Quote.Loading) }
+                LaunchedEffect(inst.symbol, tf, reload) { quote = loadQuote(inst, tf.minutes) }
+                MarketRow(inst, quote) {
+                    val qv = quote
+                    if (qv is Quote.Ready) detail = inst to qv.snap
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
+            }
+        }
+    }
+
+    detail?.let { (inst, snap) ->
+        AlertDialog(
+            onDismissRequest = { detail = null },
+            title = { Text("${inst.symbol} · ${tf.label}") },
+            text = { SnapshotTable(inst, snap) },
+            confirmButton = {
+                Button(onClick = {
+                    detail = null
+                    onNewAlert(inst.symbol, tf.minutes)
+                }) { Text("New alert") }
+            },
+            dismissButton = { TextButton(onClick = { detail = null }) { Text("Close") } },
+        )
+    }
+}
+
+@Composable
+private fun MarketRow(inst: Instrument, quote: Quote, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(inst.symbol, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+            Text("${inst.label} · ${inst.market.label}", fontSize = 11.sp, color = TextMid)
+        }
+        when (quote) {
+            Quote.Loading -> Text("…", color = TextMid)
+            is Quote.Failed -> Text(
+                quote.message.take(40),
+                fontSize = 11.sp,
+                color = WarnAmber,
+                textAlign = TextAlign.End,
+                modifier = Modifier.weight(1f),
+            )
+            is Quote.Ready -> {
+                val s = quote.snap
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(fmtPrice(s.price), style = MonoNumber, fontSize = 15.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        s.changePct?.let {
+                            Text(
+                                "%+.2f%%".format(it),
+                                fontSize = 11.sp,
+                                color = if (it >= 0) OkGreen else DangerRed,
+                            )
+                        }
+                        Text("RSI ${fmtOrDash(s.rsi, 0)}", fontSize = 11.sp, color = TextMid)
+                        Pill(s.trend.label, trendColor(s.trend))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun SnapshotTable(inst: Instrument, s: Snapshot) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(inst.label, color = TextMid, fontSize = 12.sp)
+        Pill(s.trend.label, trendColor(s.trend))
+        Spacer(Modifier.height(4.dp))
+        KV("Price", fmtPrice(s.price))
+        KV("RSI (14)", fmtOrDash(s.rsi))
+        KV("Stoch %K / %D (14,3,3)", "${fmtOrDash(s.stochK)} / ${fmtOrDash(s.stochD)}")
+        KV("MACD / signal (12,26,9)", "${fmtPrice(s.macd)} / ${fmtPrice(s.macdSignal)}")
+        KV("ADX (14)", fmtOrDash(s.adx))
+        KV("+DI / −DI", "${fmtOrDash(s.plusDi)} / ${fmtOrDash(s.minusDi)}")
+        KV("EMA 20 / 50", "${fmtPrice(s.ema20)} / ${fmtPrice(s.ema50)}")
+        KV("Bollinger (20,2)", "${fmtPrice(s.bbLower)} – ${fmtPrice(s.bbUpper)}")
+        KV("ATR (14)", fmtPrice(s.atr))
+        Hint("Values on the current (forming) bar, MT5 default settings.")
+    }
+}
+
+@Composable
+fun KV(k: String, v: String) {
+    Row(Modifier.fillMaxWidth()) {
+        Text(k, fontSize = 13.sp, color = TextMid, modifier = Modifier.weight(1f))
+        Text(v, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+    }
+}
