@@ -11,12 +11,14 @@ import com.kashmoni.radar.core.indicators.Stochastic
 import com.kashmoni.radar.core.model.CandleSeries
 
 /** Trend read used on the Markets screen (SPEC §6, trend part): ADX(14) + EMA 20/50 order. */
+@kotlinx.serialization.Serializable
 enum class Trend(val label: String) { UP("trending up"), DOWN("trending down"), RANGE("ranging"), WARMING("warming up") }
 
 /**
  * Every MT5-default indicator value at one bar — what the app shows for a symbol and what
  * "Test now" prints next to an alert. Null = not enough bars yet.
  */
+@kotlinx.serialization.Serializable
 data class Snapshot(
     val price: Double,
     val changePct: Double?,

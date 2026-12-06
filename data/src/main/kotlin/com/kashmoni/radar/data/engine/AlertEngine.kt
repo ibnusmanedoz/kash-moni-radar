@@ -88,6 +88,7 @@ class AlertEngine(
                 alerts.upsert(updated)
                 val event = FireEvent(
                     id = UUID.randomUUID().toString(),
+                    direction = rule.direction,
                     alertId = rule.id,
                     alertName = rule.name,
                     symbol = rule.symbol,

@@ -6,10 +6,7 @@ import com.kashmoni.radar.core.market.Timeframe
 import com.kashmoni.radar.core.model.Candle
 import com.kashmoni.radar.core.model.CandleSeries
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.TimeoutCancellationException
-import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
@@ -25,17 +22,13 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.dnsoverhttps.DnsOverHttps
 import okhttp3.Request
-import okhttp3.Response
 import okhttp3.WebSocket
-import okhttp3.WebSocketListener
 import java.io.IOException
 import java.net.InetAddress
 import java.net.UnknownHostException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.resume
-import kotlin.coroutines.resumeWithException
 
 /** A feed failed in a way worth showing to the user ("Deriv says: market is closed", "HTTP 451", …). */
 class FeedException(message: String, cause: Throwable? = null) : IOException(message, cause)
@@ -49,9 +42,9 @@ private typealias Fetch = suspend () -> List<Candle>
  * Public market data for every instrument. No API keys, no accounts. Every market has more than
  * one source, tried in order, because exchanges block some regions and endpoints move:
  *
- *  - crypto spot    Binance api → Binance data mirror → Bybit spot
- *  - crypto perps   Binance fapi → Bybit linear
- *  - Deriv          new public WebSocket → legacy derivws → legacy binaryws
+ *  - crypto spot    Binance api → Binance data mirror → Bybit → OKX
+ *  - crypto perps   Binance fapi → Bybit → OKX
+ *  - Deriv          public WebSocket (one shared connection)
  *
  * Candles come back oldest-first; the last one is usually the bar that is still forming.
  */
@@ -61,9 +54,6 @@ class MarketData(
     private val json = Json { ignoreUnknownKeys = true }
     private class Cached(val at: Long, val series: CandleSeries)
     private val cache = ConcurrentHashMap<String, Cached>()
-
-    /** Index into [DERIV_ENDPOINTS] that worked last, tried first next time. */
-    @Volatile private var derivPreferred = 0
 
     suspend fun candles(instrument: Instrument, timeframeMin: Int, limit: Int = 300, maxAgeSec: Long = 0): CandleSeries {
         val key = "${instrument.symbol}|$timeframeMin|$limit"
@@ -105,7 +95,7 @@ class MarketData(
         checks += "Bybit perpetuals" to suspend { bybit("linear", "BTCUSDT", tf, 5) }
         checks += "OKX spot" to suspend { okx("BTC-USDT", tf, 5) }
         checks += "OKX perpetuals" to suspend { okx("BTC-USDT-SWAP", tf, 5) }
-        for (ep in DERIV_ENDPOINTS) checks += "Deriv ${ep.label} · R_50" to suspend { derivOnce(ep, "R_50", tf, 5) }
+        checks += "Deriv · R_50 (synthetics)" to suspend { deriv("R_50", tf, 5) }
         checks += "Deriv · EURUSD" to suspend { deriv("frxEURUSD", tf, 5) }
         checks += "Deriv · XAUUSD" to suspend { deriv("frxXAUUSD", tf, 5) }
         return checks.map { (name, fetch) ->
@@ -216,111 +206,41 @@ class MarketData(
 
     // ------------------------------------------------------------------------------- Deriv
 
-    private class DerivEndpoint(val label: String, val url: String)
+    /** One shared connection to Deriv's public market-data WebSocket (the old v3 addresses now return HTTP 520). */
+    private val derivSocket = DerivSocket(client, DERIV_PUBLIC_WS)
 
     private suspend fun deriv(symbol: String, tf: Int, limit: Int): List<Candle> {
-        val order = DERIV_ENDPOINTS.indices.sortedBy { if (it == derivPreferred) -1 else it }
-        val errors = ArrayList<String>()
-        for (i in order) {
-            try {
-                val bars = derivOnce(DERIV_ENDPOINTS[i], symbol, tf, limit)
-                derivPreferred = i
-                return bars
-            } catch (e: FeedException) {
-                // A real answer from Deriv ("market closed", "unknown symbol") won't change on another endpoint.
-                if (e.message?.startsWith("Deriv says") == true) throw e
-                errors += "${DERIV_ENDPOINTS[i].label}: ${e.message?.take(80)}"
-            }
+        val msg = derivSocket.request { reqId ->
+            buildJsonObject {
+                put("ticks_history", symbol)
+                put("adjust_start_time", 1)
+                put("count", limit.coerceIn(2, 5000))
+                put("end", "latest")
+                put("style", "candles")
+                put("granularity", tf * 60)
+                put("req_id", reqId)
+            }.toString()
         }
-        throw FeedException("Deriv unreachable — " + errors.joinToString(" · "))
-    }
-
-    private suspend fun derivOnce(ep: DerivEndpoint, symbol: String, tf: Int, limit: Int): List<Candle> {
-        val reqId = 7
-        val request = buildJsonObject {
-            put("ticks_history", symbol)
-            put("adjust_start_time", 1)
-            put("count", limit.coerceIn(2, 5000))
-            put("end", "latest")
-            put("style", "candles")
-            put("granularity", tf * 60)
-            put("req_id", reqId)
-        }.toString()
-
-        return try {
-            withTimeout(12_000) {
-                suspendCancellableCoroutine<List<Candle>> { cont ->
-                    val done = AtomicBoolean(false)
-                    fun finish(ws: WebSocket, block: () -> Unit) {
-                        if (done.compareAndSet(false, true)) {
-                            block()
-                            ws.close(1000, null)
-                        }
-                    }
-                    val ws = client.newWebSocket(
-                        Request.Builder().url(ep.url).build(),
-                        object : WebSocketListener() {
-                            override fun onOpen(webSocket: WebSocket, response: Response) {
-                                webSocket.send(request)
-                            }
-
-                            override fun onMessage(webSocket: WebSocket, text: String) {
-                                val msg = try {
-                                    json.parseToJsonElement(text).jsonObject
-                                } catch (e: Exception) {
-                                    return
-                                }
-                                // Ignore greetings and replies to anything but our request.
-                                if (msg["req_id"]?.jsonPrimitive?.intOrNull != reqId) return
-                                val err = msg["error"] as? JsonObject
-                                if (err != null) {
-                                    val m = err["message"]?.jsonPrimitive?.content ?: "unknown error"
-                                    finish(webSocket) { cont.resumeWithException(FeedException("Deriv says: $m ($symbol)")) }
-                                    return
-                                }
-                                val candles = msg["candles"]?.jsonArray ?: return
-                                val parsed = try {
-                                    candles.map { el ->
-                                        val o = el.jsonObject
-                                        Candle(
-                                            timeSec = o.getValue("epoch").jsonPrimitive.long,
-                                            open = o.getValue("open").jsonPrimitive.double,
-                                            high = o.getValue("high").jsonPrimitive.double,
-                                            low = o.getValue("low").jsonPrimitive.double,
-                                            close = o.getValue("close").jsonPrimitive.double,
-                                        )
-                                    }
-                                } catch (e: Exception) {
-                                    finish(webSocket) { cont.resumeWithException(FeedException("unreadable candles", e)) }
-                                    return
-                                }
-                                finish(webSocket) { cont.resume(parsed) }
-                            }
-
-                            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-                                val why = response?.let { "HTTP ${it.code}" } ?: (t.message ?: t.javaClass.simpleName)
-                                if (done.compareAndSet(false, true)) cont.resumeWithException(FeedException(why, t))
-                            }
-
-                            override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
-                                if (done.compareAndSet(false, true)) cont.resumeWithException(FeedException("closed $code $reason"))
-                            }
-                        },
-                    )
-                    cont.invokeOnCancellation { ws.cancel() }
-                }
-            }
-        } catch (e: TimeoutCancellationException) {
-            throw FeedException("no reply in 12 s")
+        val err = msg["error"] as? JsonObject
+        if (err != null) {
+            val m = err["message"]?.jsonPrimitive?.content ?: "unknown error"
+            throw FeedException("Deriv says: $m ($symbol)")
+        }
+        val candles = msg["candles"]?.jsonArray ?: throw FeedException("Deriv: reply without candles ($symbol)")
+        return candles.map { el ->
+            val o = el.jsonObject
+            Candle(
+                timeSec = o.getValue("epoch").jsonPrimitive.long,
+                open = o.getValue("open").jsonPrimitive.double,
+                high = o.getValue("high").jsonPrimitive.double,
+                low = o.getValue("low").jsonPrimitive.double,
+                close = o.getValue("close").jsonPrimitive.double,
+            )
         }
     }
 
     companion object {
-        private val DERIV_ENDPOINTS = listOf(
-            DerivEndpoint("public api.derivws.com", "wss://api.derivws.com/trading/v1/options/ws/public"),
-            DerivEndpoint("ws.derivws.com", "wss://ws.derivws.com/websockets/v3?app_id=1089"),
-            DerivEndpoint("ws.binaryws.com", "wss://ws.binaryws.com/websockets/v3?app_id=1089"),
-        )
+        private const val DERIV_PUBLIC_WS = "wss://api.derivws.com/trading/v1/options/ws/public"
 
         fun defaultClient(): OkHttpClient = OkHttpClient.Builder()
             .dns(FallbackDns())

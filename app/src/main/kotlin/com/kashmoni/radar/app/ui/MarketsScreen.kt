@@ -50,8 +50,11 @@ import com.kashmoni.radar.core.market.Timeframe
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 
-/** At most a few symbols load at once, so scrolling the list doesn't flood the network. */
-private val loadGate = Semaphore(4)
+/** A handful of symbols load at once, so scrolling the list doesn't flood the network. */
+private val loadGate = Semaphore(6)
+
+/** Rows refresh when their cached quote is older than this. */
+private const val FRESH_SEC = 45L
 
 private sealed interface Quote {
     data object Loading : Quote
@@ -61,8 +64,11 @@ private sealed interface Quote {
 
 private suspend fun loadQuote(instrument: Instrument, tf: Int): Quote = loadGate.withPermit {
     try {
-        val series = Radar.market.candles(instrument, tf, limit = 300, maxAgeSec = 30)
-        Snapshot.of(series)?.let { Quote.Ready(it) } ?: Quote.Failed("no data")
+        // 150 bars is plenty for the list (EMA 50, ADX 14, RSI 14); the alert engine fetches more.
+        val series = Radar.market.candles(instrument, tf, limit = 150, maxAgeSec = 30)
+        val snap = Snapshot.of(series) ?: return@withPermit Quote.Failed("no data")
+        Radar.quotes.put(instrument.symbol, tf, snap)
+        Quote.Ready(snap)
     } catch (e: Exception) {
         Quote.Failed(e.message ?: "unreachable")
     }
@@ -114,8 +120,19 @@ fun MarketsScreen(onNewAlert: (symbol: String, timeframeMin: Int) -> Unit) {
 
         LazyColumn(verticalArrangement = Arrangement.spacedBy(0.dp), modifier = Modifier.fillMaxSize()) {
             items(list, key = { it.symbol }) { inst ->
-                var quote by remember(inst.symbol, tf, reload) { mutableStateOf<Quote>(Quote.Loading) }
-                LaunchedEffect(inst.symbol, tf, reload) { quote = loadQuote(inst, tf.minutes) }
+                // Show the last known quote instantly (even from a previous app session), refresh if stale.
+                val cached = remember(inst.symbol, tf) { Radar.quotes.get(inst.symbol, tf.minutes) }
+                var quote by remember(inst.symbol, tf) {
+                    mutableStateOf<Quote>(cached?.let { Quote.Ready(it.snap) } ?: Quote.Loading)
+                }
+                LaunchedEffect(inst.symbol, tf, reload) {
+                    val age = cached?.let { System.currentTimeMillis() / 1000 - it.at } ?: Long.MAX_VALUE
+                    if (reload > 0 || age > FRESH_SEC) {
+                        val fresh = loadQuote(inst, tf.minutes)
+                        // Keep showing the old price if a refresh fails; only show errors when we have nothing.
+                        if (fresh is Quote.Ready || quote !is Quote.Ready) quote = fresh
+                    }
+                }
                 MarketRow(inst, quote) {
                     val qv = quote
                     if (qv is Quote.Ready) detail = inst to qv.snap

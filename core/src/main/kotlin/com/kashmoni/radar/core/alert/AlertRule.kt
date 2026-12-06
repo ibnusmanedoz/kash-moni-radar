@@ -17,6 +17,34 @@ enum class Trigger(val label: String) {
     INTRABAR("intra-candle"),
 }
 
+/** What the alert means for a trade — decides the alarm's title and vibration. */
+@Serializable
+enum class AlertDirection(val label: String, val prefix: String) {
+    BUY("Buy", "🟢 BUY"), SELL("Sell", "🔴 SELL"), NONE("Just alert", "🔔")
+}
+
+/** App-wide preferences (alarm behaviour, Telegram copy, quiet hours). */
+@Serializable
+data class AppSettings(
+    /** Re-ring an alarm you haven't stopped after this many minutes (0 = never). */
+    val reRingMinutes: Int = 5,
+    /** How long one ring lasts before it stops by itself. */
+    val ringSeconds: Int = 60,
+    val telegramToken: String = "",
+    val telegramChatId: String = "",
+    /** Quiet hours (phone's local time): alarms become silent notifications. from == to = off. */
+    val quietFromHour: Int = 0,
+    val quietToHour: Int = 0,
+) {
+    val telegramOn: Boolean get() = telegramToken.isNotBlank() && telegramChatId.isNotBlank()
+
+    fun isQuiet(localHour: Int): Boolean = when {
+        quietFromHour == quietToHour -> false
+        quietFromHour < quietToHour -> localHour in quietFromHour until quietToHour
+        else -> localHour >= quietFromHour || localHour < quietToHour      // e.g. 23 → 6
+    }
+}
+
 /**
  * A saved alert. Everything the background engine needs, serialisable to JSON.
  *
@@ -39,6 +67,9 @@ data class AlertRule(
     val lastFiredBar: Long = 0,
     val lastFiredAt: Long = 0,
     val fireCount: Int = 0,
+    val direction: AlertDirection = AlertDirection.NONE,
+    /** Ring like an alarm (full screen, alarm sound until stopped). Off = a normal notification. */
+    val ring: Boolean = true,
 ) {
     fun summary(): String {
         val joiner = if (match == Match.ALL) " AND " else " OR "
@@ -50,6 +81,7 @@ data class AlertRule(
 @Serializable
 data class FireEvent(
     val id: String,
+    val direction: AlertDirection = AlertDirection.NONE,
     val alertId: String,
     val alertName: String,
     val symbol: String,
