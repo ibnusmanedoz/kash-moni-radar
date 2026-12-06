@@ -1,12 +1,15 @@
 package com.kashmoni.radar.core.alert
 
 import com.kashmoni.radar.core.indicators.Adx
+import com.kashmoni.radar.core.indicators.Atr
 import com.kashmoni.radar.core.indicators.Bollinger
 import com.kashmoni.radar.core.indicators.Macd
 import com.kashmoni.radar.core.indicators.MovingAverage
 import com.kashmoni.radar.core.indicators.Rsi
 import com.kashmoni.radar.core.indicators.Series
 import com.kashmoni.radar.core.indicators.Stochastic
+import com.kashmoni.radar.core.indicators.Vwap
+import com.kashmoni.radar.core.market.Session
 import com.kashmoni.radar.core.model.CandleSeries
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -28,46 +31,42 @@ enum class Band(val label: String) { UPPER("upper band"), MIDDLE("middle band"),
 @Serializable
 enum class StochLine(val label: String) { K("%K"), D("%D") }
 
+/** Bullish or bearish flavour of a pattern-type condition. */
+@Serializable
+enum class Side(val label: String) { BULLISH("bullish"), BEARISH("bearish") }
+
 /**
- * One test against a symbol's candles. Every condition is evaluated at bar index [i] of a series
- * (the just-closed bar for "on candle close" alerts, the forming bar for "intra-candle" ones).
+ * One test against a symbol's candles.
  *
- * Parameters default to MT5's defaults, so a freshly added condition behaves like MT5 out of the box.
+ * [signal] computes the answer for EVERY bar in one pass (indicators are calculated once), which is
+ * what makes a 1000-bar backtest cheap; [test] is the single-bar view the live alert engine uses.
+ * Bars still warming up are simply false.
+ *
+ * Parameters default to MT5's defaults. The @SerialName values are stored in the user's saved alerts —
+ * never rename them.
  */
 @Serializable
 sealed class Condition {
-    /** True when the condition holds at bar [i]. Never throws on short data — returns false instead. */
-    abstract fun test(s: CandleSeries, i: Int): Boolean
+    abstract fun signal(s: CandleSeries): BooleanArray
 
     /** Plain-English description, e.g. "RSI(14) crosses below 30". */
     abstract fun describe(): String
 
-    /** Bars needed before the condition can be true at all. */
-    abstract val warmUp: Int
-
-    protected fun ok(s: CandleSeries, i: Int): Boolean = i in 1 until s.size && s.size > warmUp
+    fun test(s: CandleSeries, i: Int): Boolean = i in 0 until s.size && signal(s)[i]
 
     // -------------------------------------------------------------------------------- price
 
     @Serializable
     @SerialName("price_cross")
     data class PriceCross(val level: Double, val cross: Cross) : Condition() {
-        override val warmUp get() = 2
-        override fun test(s: CandleSeries, i: Int): Boolean {
-            if (!ok(s, i)) return false
-            return crossesLevel(s.closes, level, i, cross)
-        }
+        override fun signal(s: CandleSeries) = crossLevel(s.closes, level, cross)
         override fun describe() = "Price ${cross.label} ${fmt(level)}"
     }
 
     @Serializable
     @SerialName("price_compare")
     data class PriceCompare(val level: Double, val compare: Compare) : Condition() {
-        override val warmUp get() = 1
-        override fun test(s: CandleSeries, i: Int): Boolean {
-            if (i !in 0 until s.size) return false
-            return holds(s.closes[i], level, compare)
-        }
+        override fun signal(s: CandleSeries) = cmpLevel(s.closes, level, compare)
         override fun describe() = "Price ${compare.label} ${fmt(level)}"
     }
 
@@ -75,13 +74,28 @@ sealed class Condition {
     @Serializable
     @SerialName("price_touch")
     data class PriceTouch(val level: Double) : Condition() {
-        override val warmUp get() = 1
-        override fun test(s: CandleSeries, i: Int): Boolean {
-            if (i !in 0 until s.size) return false
-            val c = s.candles[i]
-            return c.low <= level && level <= c.high
-        }
+        override fun signal(s: CandleSeries) = BooleanArray(s.size) { s.lows[it] <= level && level <= s.highs[it] }
         override fun describe() = "Price touches ${fmt(level)}"
+    }
+
+    /** Close breaks out of the previous [period]-bar high (ABOVE) or low (BELOW) — a Donchian breakout. */
+    @Serializable
+    @SerialName("range_break")
+    data class RangeBreak(val period: Int = 20, val cross: Cross = Cross.ABOVE) : Condition() {
+        override fun signal(s: CandleSeries): BooleanArray {
+            val n = s.size
+            val edge = DoubleArray(n) { Double.NaN }
+            for (i in period until n) {
+                var e = if (cross == Cross.ABOVE) s.highs[i - period] else s.lows[i - period]
+                for (j in i - period until i) {
+                    e = if (cross == Cross.ABOVE) maxOf(e, s.highs[j]) else minOf(e, s.lows[j])
+                }
+                edge[i] = e
+            }
+            return crossArr(s.closes, edge, cross)
+        }
+        override fun describe() =
+            if (cross == Cross.ABOVE) "Close breaks above the $period-bar high" else "Close breaks below the $period-bar low"
     }
 
     // -------------------------------------------------------------------------------- RSI
@@ -89,23 +103,14 @@ sealed class Condition {
     @Serializable
     @SerialName("rsi_cross")
     data class RsiCross(val level: Double = 30.0, val cross: Cross = Cross.ABOVE, val period: Int = 14) : Condition() {
-        override val warmUp get() = period + 2
-        override fun test(s: CandleSeries, i: Int): Boolean {
-            if (!ok(s, i)) return false
-            return crossesLevel(Rsi.compute(s.closes, period), level, i, cross)
-        }
+        override fun signal(s: CandleSeries) = crossLevel(Rsi.compute(s.closes, period), level, cross)
         override fun describe() = "RSI($period) ${cross.label} ${fmt(level)}"
     }
 
     @Serializable
     @SerialName("rsi_compare")
     data class RsiCompare(val level: Double = 30.0, val compare: Compare = Compare.LESS, val period: Int = 14) : Condition() {
-        override val warmUp get() = period + 1
-        override fun test(s: CandleSeries, i: Int): Boolean {
-            if (!ok(s, i)) return false
-            val v = Rsi.compute(s.closes, period)[i]
-            return Series.defined(v) && holds(v, level, compare)
-        }
+        override fun signal(s: CandleSeries) = cmpLevel(Rsi.compute(s.closes, period), level, compare)
         override fun describe() = "RSI($period) ${compare.label} ${fmt(level)}"
     }
 
@@ -120,14 +125,13 @@ sealed class Condition {
         val zone: Double? = null,
         val k: Int = 14, val d: Int = 3, val slowing: Int = 3,
     ) : Condition() {
-        override val warmUp get() = k + slowing + d
-        override fun test(s: CandleSeries, i: Int): Boolean {
-            if (!ok(s, i)) return false
+        override fun signal(s: CandleSeries): BooleanArray {
             val r = Stochastic.compute(s.highs, s.lows, s.closes, k, d, slowing)
-            val crossed = if (cross == Cross.ABOVE) Series.crossedAbove(r.k, r.d, i) else Series.crossedBelow(r.k, r.d, i)
-            if (!crossed || zone == null) return crossed
-            val prevK = r.k[i - 1]
-            return if (cross == Cross.ABOVE) prevK < zone else prevK > 100.0 - zone
+            val crossed = crossArr(r.k, r.d, cross)
+            val z = zone ?: return crossed
+            return BooleanArray(s.size) { i ->
+                crossed[i] && i >= 1 && (if (cross == Cross.ABOVE) r.k[i - 1] < z else r.k[i - 1] > 100.0 - z)
+            }
         }
         override fun describe(): String {
             val z = zone?.let { if (cross == Cross.ABOVE) " from below ${fmt(it)}" else " from above ${fmt(100.0 - it)}" } ?: ""
@@ -143,12 +147,9 @@ sealed class Condition {
         val line: StochLine = StochLine.K,
         val k: Int = 14, val d: Int = 3, val slowing: Int = 3,
     ) : Condition() {
-        override val warmUp get() = k + slowing + d
-        override fun test(s: CandleSeries, i: Int): Boolean {
-            if (!ok(s, i)) return false
+        override fun signal(s: CandleSeries): BooleanArray {
             val r = Stochastic.compute(s.highs, s.lows, s.closes, k, d, slowing)
-            val v = if (line == StochLine.K) r.k[i] else r.d[i]
-            return Series.defined(v) && holds(v, level, compare)
+            return cmpLevel(if (line == StochLine.K) r.k else r.d, level, compare)
         }
         override fun describe() = "Stoch($k,$d,$slowing) ${line.label} ${compare.label} ${fmt(level)}"
     }
@@ -161,11 +162,9 @@ sealed class Condition {
         val cross: Cross = Cross.ABOVE,
         val fast: Int = 12, val slow: Int = 26, val signal: Int = 9,
     ) : Condition() {
-        override val warmUp get() = slow + signal + 1
-        override fun test(s: CandleSeries, i: Int): Boolean {
-            if (!ok(s, i)) return false
+        override fun signal(s: CandleSeries): BooleanArray {
             val r = Macd.compute(s.closes, fast, slow, signal)
-            return if (cross == Cross.ABOVE) Series.crossedAbove(r.main, r.signal, i) else Series.crossedBelow(r.main, r.signal, i)
+            return crossArr(r.main, r.signal, cross)
         }
         override fun describe() = "MACD($fast,$slow,$signal) line ${cross.label} signal"
     }
@@ -176,12 +175,47 @@ sealed class Condition {
         val cross: Cross = Cross.ABOVE,
         val fast: Int = 12, val slow: Int = 26, val signal: Int = 9,
     ) : Condition() {
-        override val warmUp get() = slow + 1
-        override fun test(s: CandleSeries, i: Int): Boolean {
-            if (!ok(s, i)) return false
-            return crossesLevel(Macd.compute(s.closes, fast, slow, signal).main, 0.0, i, cross)
-        }
+        override fun signal(s: CandleSeries) = crossLevel(Macd.compute(s.closes, fast, slow, signal).main, 0.0, cross)
         override fun describe() = "MACD($fast,$slow,$signal) line ${cross.label} zero"
+    }
+
+    /** Histogram (MACD − signal) crosses zero: ABOVE = bars flip from red to green. */
+    @Serializable
+    @SerialName("macd_hist_cross")
+    data class MacdHistCross(
+        val cross: Cross = Cross.ABOVE,
+        val fast: Int = 12, val slow: Int = 26, val signal: Int = 9,
+    ) : Condition() {
+        override fun signal(s: CandleSeries) = crossLevel(Macd.compute(s.closes, fast, slow, signal).hist, 0.0, cross)
+        override fun describe() = "MACD($fast,$slow,$signal) histogram ${cross.label} zero"
+    }
+
+    @Serializable
+    @SerialName("macd_hist_compare")
+    data class MacdHistCompare(
+        val level: Double = 0.0,
+        val compare: Compare = Compare.GREATER,
+        val fast: Int = 12, val slow: Int = 26, val signal: Int = 9,
+    ) : Condition() {
+        override fun signal(s: CandleSeries) = cmpLevel(Macd.compute(s.closes, fast, slow, signal).hist, level, compare)
+        override fun describe() = "MACD($fast,$slow,$signal) histogram ${compare.label} ${fmt(level)}"
+    }
+
+    /** Histogram turns: BULLISH = it was falling and now rises (momentum turning up). */
+    @Serializable
+    @SerialName("macd_hist_turn")
+    data class MacdHistTurn(
+        val side: Side = Side.BULLISH,
+        val fast: Int = 12, val slow: Int = 26, val signal: Int = 9,
+    ) : Condition() {
+        override fun signal(s: CandleSeries): BooleanArray {
+            val h = Macd.compute(s.closes, fast, slow, signal).hist
+            return BooleanArray(s.size) { i ->
+                i >= 2 && Series.defined(h[i - 2]) && Series.defined(h[i - 1]) && Series.defined(h[i]) &&
+                    if (side == Side.BULLISH) h[i - 1] <= h[i - 2] && h[i] > h[i - 1] else h[i - 1] >= h[i - 2] && h[i] < h[i - 1]
+            }
+        }
+        override fun describe() = "MACD($fast,$slow,$signal) histogram turns ${if (side == Side.BULLISH) "up" else "down"}"
     }
 
     // -------------------------------------------------------------------------------- moving averages
@@ -193,14 +227,20 @@ sealed class Condition {
         val cross: Cross = Cross.ABOVE,
         val kind: MaKind = MaKind.EMA,
     ) : Condition() {
-        override val warmUp get() = maxOf(fast, slow) + 1
-        override fun test(s: CandleSeries, i: Int): Boolean {
-            if (!ok(s, i)) return false
-            val a = ma(s.closes, fast, kind)
-            val b = ma(s.closes, slow, kind)
-            return if (cross == Cross.ABOVE) Series.crossedAbove(a, b, i) else Series.crossedBelow(a, b, i)
-        }
+        override fun signal(s: CandleSeries) = crossArr(ma(s.closes, fast, kind), ma(s.closes, slow, kind), cross)
         override fun describe() = "$kind($fast) ${cross.label} $kind($slow)"
+    }
+
+    /** Fast MA is above / below slow MA — the trend filter (e.g. EMA20 > EMA50). */
+    @Serializable
+    @SerialName("ma_compare")
+    data class MaCompare(
+        val fast: Int = 20, val slow: Int = 50,
+        val compare: Compare = Compare.GREATER,
+        val kind: MaKind = MaKind.EMA,
+    ) : Condition() {
+        override fun signal(s: CandleSeries) = cmpArr(ma(s.closes, fast, kind), ma(s.closes, slow, kind), compare)
+        override fun describe() = "$kind($fast) ${compare.label} $kind($slow)"
     }
 
     @Serializable
@@ -210,13 +250,26 @@ sealed class Condition {
         val cross: Cross = Cross.ABOVE,
         val kind: MaKind = MaKind.EMA,
     ) : Condition() {
-        override val warmUp get() = period + 1
-        override fun test(s: CandleSeries, i: Int): Boolean {
-            if (!ok(s, i)) return false
-            val m = ma(s.closes, period, kind)
-            return if (cross == Cross.ABOVE) Series.crossedAbove(s.closes, m, i) else Series.crossedBelow(s.closes, m, i)
-        }
+        override fun signal(s: CandleSeries) = crossArr(s.closes, ma(s.closes, period, kind), cross)
         override fun describe() = "Price ${cross.label} $kind($period)"
+    }
+
+    @Serializable
+    @SerialName("price_ma_compare")
+    data class PriceMaCompare(
+        val period: Int = 20,
+        val compare: Compare = Compare.GREATER,
+        val kind: MaKind = MaKind.EMA,
+    ) : Condition() {
+        override fun signal(s: CandleSeries) = cmpArr(s.closes, ma(s.closes, period, kind), compare)
+        override fun describe() = "Price ${compare.label} $kind($period)"
+    }
+
+    @Serializable
+    @SerialName("vwap_cross")
+    data class VwapCross(val cross: Cross = Cross.ABOVE) : Condition() {
+        override fun signal(s: CandleSeries) = crossArr(s.closes, Vwap.compute(s), cross)
+        override fun describe() = "Price ${cross.label} session VWAP"
     }
 
     // -------------------------------------------------------------------------------- Bollinger
@@ -228,27 +281,20 @@ sealed class Condition {
         val cross: Cross = Cross.BELOW,
         val period: Int = 20, val deviation: Double = 2.0,
     ) : Condition() {
-        override val warmUp get() = period + 1
-        override fun test(s: CandleSeries, i: Int): Boolean {
-            if (!ok(s, i)) return false
+        override fun signal(s: CandleSeries): BooleanArray {
             val r = Bollinger.compute(s.closes, period, deviation)
             val line = when (band) { Band.UPPER -> r.upper; Band.MIDDLE -> r.middle; Band.LOWER -> r.lower }
-            return if (cross == Cross.ABOVE) Series.crossedAbove(s.closes, line, i) else Series.crossedBelow(s.closes, line, i)
+            return crossArr(s.closes, line, cross)
         }
         override fun describe() = "Price ${cross.label} Bollinger($period,${fmt(deviation)}) ${band.label}"
     }
 
-    // -------------------------------------------------------------------------------- ADX
+    // -------------------------------------------------------------------------------- ADX / volatility
 
     @Serializable
     @SerialName("adx_compare")
     data class AdxCompare(val level: Double = 25.0, val compare: Compare = Compare.GREATER, val period: Int = 14) : Condition() {
-        override val warmUp get() = 2 * period + 1
-        override fun test(s: CandleSeries, i: Int): Boolean {
-            if (!ok(s, i)) return false
-            val v = Adx.compute(s.highs, s.lows, s.closes, period).adx[i]
-            return Series.defined(v) && holds(v, level, compare)
-        }
+        override fun signal(s: CandleSeries) = cmpLevel(Adx.compute(s.highs, s.lows, s.closes, period).adx, level, compare)
         override fun describe() = "ADX($period) ${compare.label} ${fmt(level)}"
     }
 
@@ -256,29 +302,112 @@ sealed class Condition {
     @Serializable
     @SerialName("di_cross")
     data class DiCross(val cross: Cross = Cross.ABOVE, val period: Int = 14) : Condition() {
-        override val warmUp get() = 2 * period + 2
-        override fun test(s: CandleSeries, i: Int): Boolean {
-            if (!ok(s, i)) return false
+        override fun signal(s: CandleSeries): BooleanArray {
             val r = Adx.compute(s.highs, s.lows, s.closes, period)
-            return if (cross == Cross.ABOVE) Series.crossedAbove(r.plusDi, r.minusDi, i) else Series.crossedBelow(r.plusDi, r.minusDi, i)
+            return crossArr(r.plusDi, r.minusDi, cross)
         }
         override fun describe() = "+DI($period) ${cross.label} −DI"
     }
 
-    companion object {
-        internal fun crossesLevel(values: DoubleArray, level: Double, i: Int, cross: Cross): Boolean {
-            if (i < 1 || i >= values.size) return false
-            val a = values[i - 1]
-            val b = values[i]
-            if (!Series.defined(a) || !Series.defined(b)) return false
-            return if (cross == Cross.ABOVE) a <= level && b > level else a >= level && b < level
-        }
+    /** ATR(14) ÷ its 50-bar average: > 1.5 = wild, < 0.7 = quiet (SPEC §6 volatility buckets). */
+    @Serializable
+    @SerialName("atr_ratio_compare")
+    data class AtrRatioCompare(
+        val level: Double = 1.5,
+        val compare: Compare = Compare.GREATER,
+        val period: Int = 14,
+        val base: Int = 50,
+    ) : Condition() {
+        override fun signal(s: CandleSeries) = cmpLevel(atrRatio(s, period, base), level, compare)
+        override fun describe() = "Volatility (ATR $period ÷ $base-bar avg) ${compare.label} ${fmt(level)}"
+    }
 
-        internal fun holds(v: Double, level: Double, compare: Compare): Boolean =
-            if (compare == Compare.GREATER) v > level else v < level
+    // -------------------------------------------------------------------------------- session / structure
+
+    @Serializable
+    @SerialName("session_is")
+    data class SessionIs(val sessions: List<Session> = listOf(Session.LONDON, Session.NY)) : Condition() {
+        override fun signal(s: CandleSeries) = BooleanArray(s.size) { Session.at(s.candles[it].timeSec) in sessions }
+        override fun describe() = "Session is " + sessions.joinToString(" or ") { it.label }
+    }
+
+    /**
+     * ICT fair-value-gap retracement. BULLISH: within the last [lookback] bars a 3-candle gap formed
+     * (high of candle 1 < low of candle 3, at least [minAtr] × ATR wide) that is still unfilled; this
+     * bar dips into the gap and closes above its bottom. BEARISH is the mirror.
+     */
+    @Serializable
+    @SerialName("fvg_retrace")
+    data class FvgRetrace(val side: Side = Side.BULLISH, val lookback: Int = 20, val minAtr: Double = 0.25) : Condition() {
+        override fun signal(s: CandleSeries): BooleanArray {
+            val n = s.size
+            val atr = Atr.compute(s.highs, s.lows, s.closes)
+            val out = BooleanArray(n)
+            for (i in 3 until n) {
+                for (k in maxOf(2, i - lookback) until i) {
+                    val a = atr[k]
+                    if (!Series.defined(a)) continue
+                    if (side == Side.BULLISH) {
+                        val bottom = s.highs[k - 2]
+                        val top = s.lows[k]
+                        if (top - bottom < minAtr * a) continue
+                        var filled = false
+                        for (j in k + 1 until i) if (s.lows[j] <= bottom) { filled = true; break }
+                        if (!filled && s.lows[i] <= top && s.closes[i] > bottom) { out[i] = true; break }
+                    } else {
+                        val top = s.lows[k - 2]
+                        val bottom = s.highs[k]
+                        if (top - bottom < minAtr * a) continue
+                        var filled = false
+                        for (j in k + 1 until i) if (s.highs[j] >= top) { filled = true; break }
+                        if (!filled && s.highs[i] >= bottom && s.closes[i] < top) { out[i] = true; break }
+                    }
+                }
+            }
+            return out
+        }
+        override fun describe() = "Price retraces into a ${side.label} fair-value gap (last $lookback bars)"
+    }
+
+    companion object {
+        internal fun crossLevel(values: DoubleArray, level: Double, cross: Cross): BooleanArray =
+            BooleanArray(values.size) { i ->
+                i >= 1 && Series.defined(values[i - 1]) && Series.defined(values[i]) &&
+                    if (cross == Cross.ABOVE) values[i - 1] <= level && values[i] > level
+                    else values[i - 1] >= level && values[i] < level
+            }
+
+        internal fun crossArr(a: DoubleArray, b: DoubleArray, cross: Cross): BooleanArray =
+            BooleanArray(a.size) { i ->
+                if (cross == Cross.ABOVE) Series.crossedAbove(a, b, i) else Series.crossedBelow(a, b, i)
+            }
+
+        internal fun cmpLevel(values: DoubleArray, level: Double, compare: Compare): BooleanArray =
+            BooleanArray(values.size) { i ->
+                Series.defined(values[i]) && if (compare == Compare.GREATER) values[i] > level else values[i] < level
+            }
+
+        internal fun cmpArr(a: DoubleArray, b: DoubleArray, compare: Compare): BooleanArray =
+            BooleanArray(a.size) { i ->
+                Series.defined(a[i]) && Series.defined(b[i]) && if (compare == Compare.GREATER) a[i] > b[i] else a[i] < b[i]
+            }
 
         internal fun ma(values: DoubleArray, period: Int, kind: MaKind): DoubleArray =
             if (kind == MaKind.EMA) MovingAverage.ema(values, period) else MovingAverage.sma(values, period)
+
+        fun atrRatio(s: CandleSeries, period: Int = 14, base: Int = 50): DoubleArray {
+            val atr = Atr.compute(s.highs, s.lows, s.closes, period)
+            val first = atr.indexOfFirst { Series.defined(it) }
+            val out = DoubleArray(s.size) { Double.NaN }
+            if (first < 0) return out
+            for (i in first + base - 1 until s.size) {
+                var sum = 0.0
+                for (j in i - base + 1..i) sum += atr[j]
+                val avg = sum / base
+                if (avg > 0) out[i] = atr[i] / avg
+            }
+            return out
+        }
 
         fun fmt(v: Double): String {
             if (v == Math.floor(v) && kotlin.math.abs(v) < 1e9) return v.toLong().toString()

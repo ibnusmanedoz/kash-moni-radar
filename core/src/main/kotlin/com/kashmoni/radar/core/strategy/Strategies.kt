@@ -1,0 +1,194 @@
+package com.kashmoni.radar.core.strategy
+
+import com.kashmoni.radar.core.alert.Band
+import com.kashmoni.radar.core.alert.Compare
+import com.kashmoni.radar.core.alert.Condition
+import com.kashmoni.radar.core.alert.Cross
+import com.kashmoni.radar.core.alert.Side
+import com.kashmoni.radar.core.market.MarketClass
+import com.kashmoni.radar.core.market.Session
+import com.kashmoni.radar.core.market.Timeframe
+
+enum class Direction(val label: String) { LONG("Long"), SHORT("Short") }
+
+/**
+ * One of the 14 base strategies of SPEC §7 / spec/strategies.json, expressed as concrete entry
+ * conditions so the SAME rules drive the backtest, the "signal now" check and the alert it pre-fills.
+ *
+ * Exits for the backtest: stop = [stopAtr] × ATR(14) from entry, target = [targetR] × that risk,
+ * and a time-out after [maxBars] bars (closed at market).
+ */
+data class StrategyDef(
+    val id: String,
+    val name: String,
+    val summary: String,
+    val markets: Set<MarketClass>,
+    val entryTf: List<Timeframe>,
+    val trendTf: Timeframe,
+    val likes: Set<String>,
+    val avoids: Set<String>,
+    val long: List<Condition>,
+    val short: List<Condition>,
+    val stopAtr: Double = 1.5,
+    val targetR: Double = 2.0,
+    val maxBars: Int = 48,
+    /** Only these symbols (e.g. R_10/R_25 for the R-range scalp). Null = every symbol of [markets]. */
+    val symbols: Set<String>? = null,
+    /** Hidden while one of these sessions is running (SPEC session guard). */
+    val hiddenIn: Set<Session> = emptySet(),
+    /** False when the rules need data the app doesn't have yet (news calendar). */
+    val available: Boolean = true,
+    val note: String? = null,
+) {
+    fun conditions(direction: Direction): List<Condition> = if (direction == Direction.LONG) long else short
+
+    /** Tags that make sense for this direction: a long never "likes" trending_down. */
+    fun likesFor(direction: Direction): Set<String> = likes.filterNot {
+        if (direction == Direction.LONG) it == "trending_down" || it == "htf_down"
+        else it == "trending_up" || it == "htf_up"
+    }.toSet()
+
+    /** A trend strategy that likes "trending_down" for shorts must avoid it for longs (and vice versa). */
+    fun avoidsFor(direction: Direction): Set<String> {
+        val counter = if (direction == Direction.LONG) setOf("trending_down", "htf_down") else setOf("trending_up", "htf_up")
+        return avoids + counter.filter { it in likes }
+    }
+}
+
+object Strategies {
+
+    private val ALL_MARKETS = MarketClass.entries.toSet()
+    private val TREND = setOf("trending_up", "trending_down")
+    private val HTF = setOf("htf_up", "htf_down")
+
+    private fun ema20over50(c: Compare) = Condition.MaCompare(20, 50, c)
+
+    val all: List<StrategyDef> = listOf(
+        StrategyDef(
+            id = "pullback-ema", name = "Pullback EMA",
+            summary = "Trend continuation after a pullback: EMA20 above EMA50, Stochastic turns up from oversold.",
+            markets = ALL_MARKETS, entryTf = listOf(Timeframe.M5, Timeframe.M15), trendTf = Timeframe.H1,
+            likes = TREND + HTF + setOf("normal", "london", "ny"), avoids = setOf("ranging", "wild"),
+            long = listOf(ema20over50(Compare.GREATER), Condition.StochCross(Cross.ABOVE, zone = 20.0)),
+            short = listOf(ema20over50(Compare.LESS), Condition.StochCross(Cross.BELOW, zone = 20.0)),
+        ),
+        StrategyDef(
+            id = "breakout-adx", name = "Breakout + ADX",
+            summary = "Close breaks the 20-bar high/low while ADX shows a strong trend.",
+            markets = ALL_MARKETS, entryTf = listOf(Timeframe.M15), trendTf = Timeframe.H1,
+            likes = TREND + setOf("normal", "wild", "london", "ny"), avoids = setOf("ranging", "quiet", "asian"),
+            long = listOf(Condition.RangeBreak(20, Cross.ABOVE), Condition.AdxCompare(25.0, Compare.GREATER)),
+            short = listOf(Condition.RangeBreak(20, Cross.BELOW), Condition.AdxCompare(25.0, Compare.GREATER)),
+        ),
+        StrategyDef(
+            id = "range-mean-revert", name = "Range Mean Revert",
+            summary = "In a range (ADX < 20), buy the close back inside the lower Bollinger band, sell the upper.",
+            markets = ALL_MARKETS, entryTf = listOf(Timeframe.M5, Timeframe.M15), trendTf = Timeframe.H1,
+            likes = setOf("ranging", "quiet", "normal", "asian", "late"), avoids = TREND + setOf("wild"),
+            long = listOf(Condition.BollingerCross(Band.LOWER, Cross.ABOVE), Condition.AdxCompare(20.0, Compare.LESS)),
+            short = listOf(Condition.BollingerCross(Band.UPPER, Cross.BELOW), Condition.AdxCompare(20.0, Compare.LESS)),
+            stopAtr = 1.0, targetR = 1.5,
+        ),
+        StrategyDef(
+            id = "stoch-trend-scalp", name = "Stochastic Trend Scalp",
+            summary = "Fast scalp with the trend: EMA20 > EMA50, ADX > 20, %K crosses %D.",
+            markets = ALL_MARKETS, entryTf = listOf(Timeframe.M5, Timeframe.M1), trendTf = Timeframe.M15,
+            likes = TREND + setOf("normal", "london", "ny"), avoids = setOf("ranging", "wild", "asian"),
+            long = listOf(ema20over50(Compare.GREATER), Condition.AdxCompare(20.0, Compare.GREATER), Condition.StochCross(Cross.ABOVE)),
+            short = listOf(ema20over50(Compare.LESS), Condition.AdxCompare(20.0, Compare.GREATER), Condition.StochCross(Cross.BELOW)),
+            stopAtr = 1.0, targetR = 1.5, maxBars = 30,
+        ),
+        StrategyDef(
+            id = "london-breakout", name = "London Open Breakout",
+            summary = "During London, a 5m close beyond the last hour's range.",
+            markets = setOf(MarketClass.FOREX, MarketClass.METALS, MarketClass.SYNTHETICS, MarketClass.CRYPTO_FUT),
+            entryTf = listOf(Timeframe.M5), trendTf = Timeframe.H1,
+            likes = setOf("normal", "wild", "london"), avoids = setOf("quiet", "asian", "late"),
+            long = listOf(Condition.SessionIs(listOf(Session.LONDON)), Condition.RangeBreak(12, Cross.ABOVE)),
+            short = listOf(Condition.SessionIs(listOf(Session.LONDON)), Condition.RangeBreak(12, Cross.BELOW)),
+            targetR = 1.5, maxBars = 18,
+        ),
+        StrategyDef(
+            id = "ny-continuation", name = "NY Continuation",
+            summary = "In the New York session, price reclaims EMA20 in the direction of the trend.",
+            markets = ALL_MARKETS, entryTf = listOf(Timeframe.M5, Timeframe.M15), trendTf = Timeframe.H4,
+            likes = TREND + HTF + setOf("ny"), avoids = setOf("ranging"),
+            long = listOf(Condition.SessionIs(listOf(Session.NY)), ema20over50(Compare.GREATER), Condition.PriceMaCross(20, Cross.ABOVE)),
+            short = listOf(Condition.SessionIs(listOf(Session.NY)), ema20over50(Compare.LESS), Condition.PriceMaCross(20, Cross.BELOW)),
+        ),
+        StrategyDef(
+            id = "asian-fade", name = "Asian Range Fade",
+            summary = "In the quiet Asian session, fade moves outside the Bollinger bands.",
+            markets = setOf(MarketClass.FOREX, MarketClass.SYNTHETICS, MarketClass.METALS),
+            entryTf = listOf(Timeframe.M15), trendTf = Timeframe.H1,
+            likes = setOf("ranging", "quiet", "asian"), avoids = TREND + setOf("wild", "london", "ny"),
+            long = listOf(Condition.SessionIs(listOf(Session.ASIAN)), Condition.BollingerCross(Band.LOWER, Cross.ABOVE), Condition.RsiCompare(40.0, Compare.LESS)),
+            short = listOf(Condition.SessionIs(listOf(Session.ASIAN)), Condition.BollingerCross(Band.UPPER, Cross.BELOW), Condition.RsiCompare(60.0, Compare.GREATER)),
+            stopAtr = 1.0, targetR = 1.5, hiddenIn = setOf(Session.LONDON, Session.NY),
+        ),
+        StrategyDef(
+            id = "vol-breakout", name = "Volatility Breakout",
+            summary = "Volatility expands (ATR well above its average) and price breaks the 20-bar range.",
+            markets = ALL_MARKETS, entryTf = listOf(Timeframe.M5), trendTf = Timeframe.H1,
+            likes = setOf("wild", "london", "ny"), avoids = setOf("quiet", "ranging"),
+            long = listOf(Condition.AtrRatioCompare(1.3, Compare.GREATER), Condition.RangeBreak(20, Cross.ABOVE)),
+            short = listOf(Condition.AtrRatioCompare(1.3, Compare.GREATER), Condition.RangeBreak(20, Cross.BELOW)),
+        ),
+        StrategyDef(
+            id = "metals-trend", name = "Gold / Silver Trend",
+            summary = "Gold and silver trend-following: EMA20 > EMA50, ADX > 20, MACD crosses its signal.",
+            markets = setOf(MarketClass.METALS), entryTf = listOf(Timeframe.M15), trendTf = Timeframe.H1,
+            likes = TREND + setOf("normal", "london", "ny"), avoids = setOf("ranging", "wild"),
+            long = listOf(ema20over50(Compare.GREATER), Condition.AdxCompare(20.0, Compare.GREATER), Condition.MacdSignalCross(Cross.ABOVE)),
+            short = listOf(ema20over50(Compare.LESS), Condition.AdxCompare(20.0, Compare.GREATER), Condition.MacdSignalCross(Cross.BELOW)),
+        ),
+        StrategyDef(
+            id = "synth-momentum", name = "Synthetics Momentum",
+            summary = "Volatility 50/75/100: MACD histogram flips with RSI and ADX confirming momentum.",
+            markets = setOf(MarketClass.SYNTHETICS), entryTf = listOf(Timeframe.M5, Timeframe.M1), trendTf = Timeframe.M15,
+            likes = TREND + setOf("normal", "wild"), avoids = setOf("quiet", "ranging"),
+            long = listOf(Condition.MacdHistCross(Cross.ABOVE), Condition.RsiCompare(50.0, Compare.GREATER), Condition.AdxCompare(20.0, Compare.GREATER)),
+            short = listOf(Condition.MacdHistCross(Cross.BELOW), Condition.RsiCompare(50.0, Compare.LESS), Condition.AdxCompare(20.0, Compare.GREATER)),
+            maxBars = 30,
+            symbols = setOf("R_50", "R_75", "R_100", "1HZ50V", "1HZ75V", "1HZ100V"),
+        ),
+        StrategyDef(
+            id = "r-range-scalp", name = "R-Range Scalp",
+            summary = "Volatility 10/25 in a range: Stochastic turns from the extreme zone, quick 1R target.",
+            markets = setOf(MarketClass.SYNTHETICS), entryTf = listOf(Timeframe.M1), trendTf = Timeframe.M15,
+            likes = setOf("ranging", "quiet"), avoids = TREND + setOf("wild"),
+            long = listOf(Condition.AdxCompare(20.0, Compare.LESS), Condition.StochCross(Cross.ABOVE, zone = 20.0)),
+            short = listOf(Condition.AdxCompare(20.0, Compare.LESS), Condition.StochCross(Cross.BELOW, zone = 20.0)),
+            stopAtr = 1.0, targetR = 1.0, maxBars = 20,
+            symbols = setOf("R_10", "R_25", "1HZ10V", "1HZ25V"),
+            hiddenIn = setOf(Session.LONDON, Session.NY),
+        ),
+        StrategyDef(
+            id = "fvg-retrace", name = "FVG Retracement (ICT)",
+            summary = "With the trend, price retraces into an unfilled fair-value gap and holds.",
+            markets = ALL_MARKETS, entryTf = listOf(Timeframe.M5, Timeframe.M15), trendTf = Timeframe.H1,
+            likes = TREND + HTF + setOf("london", "ny"), avoids = setOf("ranging", "wild"),
+            long = listOf(ema20over50(Compare.GREATER), Condition.FvgRetrace(Side.BULLISH)),
+            short = listOf(ema20over50(Compare.LESS), Condition.FvgRetrace(Side.BEARISH)),
+        ),
+        StrategyDef(
+            id = "vwap-reclaim", name = "VWAP Reclaim",
+            summary = "With the trend, price crosses back over the session VWAP.",
+            markets = setOf(MarketClass.CRYPTO_FUT, MarketClass.FOREX, MarketClass.METALS),
+            entryTf = listOf(Timeframe.M5), trendTf = Timeframe.H1,
+            likes = TREND + setOf("normal", "london", "ny"), avoids = setOf("quiet", "late", "ranging"),
+            long = listOf(ema20over50(Compare.GREATER), Condition.VwapCross(Cross.ABOVE)),
+            short = listOf(ema20over50(Compare.LESS), Condition.VwapCross(Cross.BELOW)),
+        ),
+        StrategyDef(
+            id = "news-straddle", name = "News Straddle",
+            summary = "Trade the breakout around high-impact news.",
+            markets = ALL_MARKETS, entryTf = listOf(Timeframe.M1, Timeframe.M5), trendTf = Timeframe.M15,
+            likes = setOf("wild"), avoids = setOf("quiet", "ranging"),
+            long = emptyList(), short = emptyList(),
+            available = false, note = "Needs the news calendar — coming in a later version.",
+        ),
+    )
+
+    fun byId(id: String): StrategyDef? = all.firstOrNull { it.id == id }
+}

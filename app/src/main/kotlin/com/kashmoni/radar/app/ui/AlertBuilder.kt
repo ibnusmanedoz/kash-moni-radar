@@ -59,6 +59,8 @@ import com.kashmoni.radar.core.alert.Condition
 import com.kashmoni.radar.core.alert.Cross
 import com.kashmoni.radar.core.alert.MaKind
 import com.kashmoni.radar.core.alert.Match
+import com.kashmoni.radar.core.alert.Side
+import com.kashmoni.radar.core.market.Session
 import com.kashmoni.radar.core.alert.Snapshot
 import com.kashmoni.radar.core.alert.StochLine
 import com.kashmoni.radar.core.alert.Trigger
@@ -274,21 +276,38 @@ private fun withPrice(c: Condition, price: Double?): Condition {
     }
 }
 
-private val conditionTemplates: List<Pair<String, Condition>> = listOf(
+/** Grouped templates for "Add condition" (header rows have a null condition). */
+private val conditionTemplates: List<Pair<String, Condition?>> = listOf(
+    "PRICE" to null,
     "Price crosses a level" to Condition.PriceCross(0.0, Cross.ABOVE),
     "Price is above / below a level" to Condition.PriceCompare(0.0, Compare.GREATER),
     "Price touches a level" to Condition.PriceTouch(0.0),
+    "Breakout of the last N bars' high / low" to Condition.RangeBreak(20, Cross.ABOVE),
+    "EMA / SMA" to null,
+    "EMA fast crosses EMA slow (e.g. 20 / 50)" to Condition.MaCross(20, 50, Cross.ABOVE, MaKind.EMA),
+    "EMA fast is above / below EMA slow" to Condition.MaCompare(20, 50, Compare.GREATER, MaKind.EMA),
+    "Price crosses an EMA" to Condition.PriceMaCross(20, Cross.ABOVE, MaKind.EMA),
+    "Price is above / below an EMA" to Condition.PriceMaCompare(200, Compare.GREATER, MaKind.EMA),
+    "Price crosses the session VWAP" to Condition.VwapCross(Cross.ABOVE),
+    "MACD" to null,
+    "MACD line crosses signal" to Condition.MacdSignalCross(Cross.ABOVE),
+    "MACD line crosses zero" to Condition.MacdZeroCross(Cross.ABOVE),
+    "MACD histogram crosses zero" to Condition.MacdHistCross(Cross.ABOVE),
+    "MACD histogram is above / below" to Condition.MacdHistCompare(0.0, Compare.GREATER),
+    "MACD histogram turns up / down" to Condition.MacdHistTurn(Side.BULLISH),
+    "OSCILLATORS" to null,
     "RSI crosses a level" to Condition.RsiCross(30.0, Cross.ABOVE),
     "RSI is above / below" to Condition.RsiCompare(30.0, Compare.LESS),
     "Stochastic %K crosses %D" to Condition.StochCross(Cross.ABOVE, zone = 20.0),
     "Stochastic is above / below" to Condition.StochCompare(20.0, Compare.LESS),
-    "MACD crosses signal" to Condition.MacdSignalCross(Cross.ABOVE),
-    "MACD crosses zero" to Condition.MacdZeroCross(Cross.ABOVE),
-    "Moving average cross (EMA/SMA)" to Condition.MaCross(20, 50, Cross.ABOVE, MaKind.EMA),
-    "Price crosses a moving average" to Condition.PriceMaCross(20, Cross.ABOVE, MaKind.EMA),
-    "Price crosses a Bollinger band" to Condition.BollingerCross(Band.LOWER, Cross.BELOW),
+    "TREND / VOLATILITY" to null,
     "ADX is above / below" to Condition.AdxCompare(25.0, Compare.GREATER),
     "+DI crosses −DI" to Condition.DiCross(Cross.ABOVE),
+    "Price crosses a Bollinger band" to Condition.BollingerCross(Band.LOWER, Cross.BELOW),
+    "Volatility (ATR vs its average)" to Condition.AtrRatioCompare(1.5, Compare.GREATER),
+    "SESSION / STRUCTURE" to null,
+    "Only during a session (London, NY…)" to Condition.SessionIs(),
+    "Retrace into a fair-value gap (ICT)" to Condition.FvgRetrace(Side.BULLISH),
 )
 
 @Composable
@@ -299,12 +318,16 @@ private fun ConditionTypePicker(onPick: (Condition) -> Unit, onDismiss: () -> Un
         text = {
             LazyColumn(Modifier.heightIn(max = 420.dp)) {
                 items(conditionTemplates) { (label, c) ->
-                    Text(
-                        label,
-                        fontSize = 15.sp,
-                        modifier = Modifier.fillMaxWidth().clickable { onPick(c) }.padding(vertical = 12.dp),
-                    )
-                    HorizontalDivider()
+                    if (c == null) {
+                        Text(label, style = MaterialTheme.typography.labelSmall, color = RadarGold, modifier = Modifier.padding(top = 14.dp, bottom = 4.dp))
+                    } else {
+                        Text(
+                            label,
+                            fontSize = 15.sp,
+                            modifier = Modifier.fillMaxWidth().clickable { onPick(c) }.padding(vertical = 11.dp),
+                        )
+                        HorizontalDivider()
+                    }
                 }
             }
         },
@@ -314,7 +337,7 @@ private fun ConditionTypePicker(onPick: (Condition) -> Unit, onDismiss: () -> Un
 }
 
 @Composable
-private fun SymbolPicker(current: String, onPick: (String) -> Unit, onDismiss: () -> Unit) {
+fun SymbolPicker(current: String, onPick: (String) -> Unit, onDismiss: () -> Unit) {
     var q by remember { mutableStateOf("") }
     val query = q.trim()
     val matches = Instruments.all.filter {
@@ -386,7 +409,8 @@ private fun ConditionDialog(initial: Condition, onSave: (Condition) -> Unit, onD
     )
 }
 
-private fun hasPeriods(c: Condition) = c !is Condition.PriceCross && c !is Condition.PriceCompare && c !is Condition.PriceTouch
+private fun hasPeriods(c: Condition) = c !is Condition.PriceCross && c !is Condition.PriceCompare &&
+    c !is Condition.PriceTouch && c !is Condition.SessionIs && c !is Condition.VwapCross
 
 private fun mt5Defaults(c: Condition): Condition = when (c) {
     is Condition.RsiCross -> c.copy(period = 14)
@@ -398,6 +422,12 @@ private fun mt5Defaults(c: Condition): Condition = when (c) {
     is Condition.BollingerCross -> c.copy(period = 20, deviation = 2.0)
     is Condition.AdxCompare -> c.copy(period = 14)
     is Condition.DiCross -> c.copy(period = 14)
+    is Condition.MacdHistCross -> c.copy(fast = 12, slow = 26, signal = 9)
+    is Condition.MacdHistCompare -> c.copy(fast = 12, slow = 26, signal = 9)
+    is Condition.MacdHistTurn -> c.copy(fast = 12, slow = 26, signal = 9)
+    is Condition.AtrRatioCompare -> c.copy(period = 14, base = 50)
+    is Condition.RangeBreak -> c.copy(period = 20)
+    is Condition.FvgRetrace -> c.copy(lookback = 20, minAtr = 0.25)
     else -> c
 }
 
@@ -490,6 +520,73 @@ private fun ConditionFields(c: Condition, onChange: (Condition) -> Unit) {
             CrossChips(c.cross) { onChange(c.copy(cross = it)) }
             Hint("“crosses above” = +DI crosses above −DI (bullish).")
             IntField("ADX period", c.period, { onChange(c.copy(period = it)) }, wide)
+        }
+        is Condition.MaCompare -> {
+            ChoiceChips(MaKind.entries, c.kind, { it.name }) { onChange(c.copy(kind = it)) }
+            CompareChips(c.compare) { onChange(c.copy(compare = it)) }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                IntField("Fast", c.fast, { onChange(c.copy(fast = it)) }, Modifier.weight(1f))
+                IntField("Slow", c.slow, { onChange(c.copy(slow = it)) }, Modifier.weight(1f))
+            }
+            Hint("e.g. EMA 20 is above EMA 50 = uptrend filter.")
+        }
+        is Condition.PriceMaCompare -> {
+            ChoiceChips(MaKind.entries, c.kind, { it.name }) { onChange(c.copy(kind = it)) }
+            CompareChips(c.compare) { onChange(c.copy(compare = it)) }
+            IntField("Period", c.period, { onChange(c.copy(period = it)) }, wide)
+        }
+        is Condition.MacdHistCross -> {
+            CrossChips(c.cross) { onChange(c.copy(cross = it)) }
+            Hint("“crosses above” = histogram flips from negative to positive.")
+            MacdPeriods(c.fast, c.slow, c.signal) { f, s, g -> onChange(c.copy(fast = f, slow = s, signal = g)) }
+        }
+        is Condition.MacdHistCompare -> {
+            CompareChips(c.compare) { onChange(c.copy(compare = it)) }
+            NumberField("Histogram level", c.level, { onChange(c.copy(level = it)) }, wide)
+            MacdPeriods(c.fast, c.slow, c.signal) { f, s, g -> onChange(c.copy(fast = f, slow = s, signal = g)) }
+        }
+        is Condition.MacdHistTurn -> {
+            ChoiceChips(Side.entries, c.side, { if (it == Side.BULLISH) "turns up" else "turns down" }) { onChange(c.copy(side = it)) }
+            Hint("Turns up = the histogram was falling and the latest bar is higher (momentum shifting).")
+            MacdPeriods(c.fast, c.slow, c.signal) { f, s, g -> onChange(c.copy(fast = f, slow = s, signal = g)) }
+        }
+        is Condition.VwapCross -> {
+            CrossChips(c.cross) { onChange(c.copy(cross = it)) }
+            Hint("VWAP resets at 00:00 UTC. Deriv symbols have no volume, so it's time-weighted there.")
+        }
+        is Condition.RangeBreak -> {
+            ChoiceChips(Cross.entries, c.cross, { if (it == Cross.ABOVE) "breaks the high" else "breaks the low" }) { onChange(c.copy(cross = it)) }
+            IntField("Bars (range length)", c.period, { onChange(c.copy(period = it)) }, wide, min = 2)
+        }
+        is Condition.AtrRatioCompare -> {
+            CompareChips(c.compare) { onChange(c.copy(compare = it)) }
+            NumberField("Ratio (1.5 = wild, 0.7 = quiet)", c.level, { onChange(c.copy(level = it)) }, wide)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                IntField("ATR period", c.period, { onChange(c.copy(period = it)) }, Modifier.weight(1f))
+                IntField("Average of", c.base, { onChange(c.copy(base = it)) }, Modifier.weight(1f))
+            }
+        }
+        is Condition.SessionIs -> {
+            Hint("Fires only while one of the ticked sessions is open (UTC: Asian 00–08, London 08–13, NY 13–21, late 21–24).")
+            Session.entries.forEach { sess ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(sess.label, modifier = Modifier.weight(1f))
+                    Switch(
+                        checked = sess in c.sessions,
+                        onCheckedChange = { on ->
+                            val next = if (on) (c.sessions + sess).distinct() else c.sessions - sess
+                            if (next.isNotEmpty()) onChange(c.copy(sessions = Session.entries.filter { it in next }))
+                        },
+                    )
+                }
+            }
+        }
+        is Condition.FvgRetrace -> {
+            ChoiceChips(Side.entries, c.side, { it.label }) { onChange(c.copy(side = it)) }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                IntField("Look back (bars)", c.lookback, { onChange(c.copy(lookback = it)) }, Modifier.weight(1f), min = 3)
+                NumberField("Min gap × ATR", c.minAtr, { onChange(c.copy(minAtr = it)) }, Modifier.weight(1f))
+            }
         }
     }
 }
