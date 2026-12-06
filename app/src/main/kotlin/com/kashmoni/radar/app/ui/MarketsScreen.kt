@@ -157,8 +157,10 @@ private fun MarketRow(inst: Instrument, quote: Quote, onClick: () -> Unit) {
         when (quote) {
             Quote.Loading -> Text("…", color = TextMid)
             is Quote.Failed -> Text(
-                quote.message.take(40),
+                quote.message.take(160),
                 fontSize = 11.sp,
+                lineHeight = 14.sp,
+                maxLines = 4,
                 color = WarnAmber,
                 textAlign = TextAlign.End,
                 modifier = Modifier.weight(1f),
