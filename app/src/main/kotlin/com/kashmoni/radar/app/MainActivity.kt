@@ -1,9 +1,14 @@
 package com.kashmoni.radar.app
 
+import android.Manifest
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -23,23 +28,34 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
-import com.kashmoni.radar.app.ui.HomeScreen
+import com.kashmoni.radar.app.notif.Notifications
+import com.kashmoni.radar.app.service.RadarService
+import com.kashmoni.radar.app.ui.AlertBuilderScreen
+import com.kashmoni.radar.app.ui.AlertsScreen
+import com.kashmoni.radar.app.ui.JournalScreen
+import com.kashmoni.radar.app.ui.MarketsScreen
 import com.kashmoni.radar.app.ui.PlaceholderScreen
+import com.kashmoni.radar.app.ui.RadarScreen
+import com.kashmoni.radar.app.ui.newAlert
 import com.kashmoni.radar.app.ui.theme.KashMoniRadarTheme
 import com.kashmoni.radar.app.ui.theme.RadarGold
 import com.kashmoni.radar.app.ui.theme.TextMid
+import com.kashmoni.radar.core.alert.AlertRule
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Radar.init(this)
         enableEdgeToEdge()
         setContent {
             KashMoniRadarTheme { RadarApp() }
@@ -58,7 +74,31 @@ private enum class Tab(val label: String, val icon: ImageVector) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RadarApp() {
+    val context = LocalContext.current
     var tab by remember { mutableStateOf(Tab.Radar) }
+    var editing by remember { mutableStateOf<AlertRule?>(null) }
+
+    val notifPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    val askNotifications = {
+        if (Build.VERSION.SDK_INT >= 33) notifPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+    }
+
+    // First launch: ask for notifications once, and resume monitoring if alerts are on.
+    LaunchedEffect(Unit) {
+        if (!Notifications.canNotify(context)) askNotifications()
+        RadarService.start(context)
+    }
+
+    val current = editing
+    if (current != null) {
+        BackHandler { editing = null }
+        Scaffold { padding ->
+            Box(Modifier.fillMaxSize().padding(padding)) {
+                AlertBuilderScreen(initial = current, onClose = { editing = null; tab = Tab.Alerts })
+            }
+        }
+        return
+    }
 
     Scaffold(
         topBar = {
@@ -91,18 +131,12 @@ fun RadarApp() {
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
             when (tab) {
-                Tab.Radar -> HomeScreen()
-                Tab.Markets -> PlaceholderScreen(
-                    title = "Markets",
-                    blurb = "Every symbol you trade, grouped the way you trade it: crypto spot, " +
-                        "crypto futures, forex, metals and Deriv synthetics.",
-                    bullets = listOf(
-                        "Live price, spread and session badge per symbol",
-                        "Condition strip: trend, volatility, session, higher-timeframe bias",
-                        "Tap a symbol to see what the app recommends for it",
-                    ),
-                    accent = RadarGold,
+                Tab.Radar -> RadarScreen(
+                    onAskNotifications = askNotifications,
+                    onOpenAlerts = { tab = Tab.Alerts },
+                    onNewAlert = { editing = newAlert() },
                 )
+                Tab.Markets -> MarketsScreen(onNewAlert = { symbol, tf -> editing = newAlert(symbol, tf) })
                 Tab.Decide -> PlaceholderScreen(
                     title = "Decide",
                     blurb = "Pick a symbol and the app tells you which of the 14 strategies fits the " +
@@ -114,28 +148,8 @@ fun RadarApp() {
                     ),
                     accent = RadarGold,
                 )
-                Tab.Alerts -> PlaceholderScreen(
-                    title = "Alerts",
-                    blurb = "Price and indicator alerts that keep firing with the screen off. " +
-                        "Presets, or any combination you would set on MT5.",
-                    bullets = listOf(
-                        "Candle close or intra-candle triggering",
-                        "Combine indicators and price: (RSI < 30 AND %K crosses %D) OR price > 200",
-                        "MT5 parameters by default, adjustable per alert",
-                    ),
-                    accent = RadarGold,
-                )
-                Tab.Journal -> PlaceholderScreen(
-                    title = "Journal",
-                    blurb = "What alerted, what you did about it, and how it ended. The feedback loop " +
-                        "that makes the strategy ranking smarter over time.",
-                    bullets = listOf(
-                        "Alert history with the chart snapshot at trigger time",
-                        "Trade notes: taken / skipped, entry, exit, result",
-                        "Per-strategy hit rate, so you can see which setups actually pay you",
-                    ),
-                    accent = RadarGold,
-                )
+                Tab.Alerts -> AlertsScreen(onEdit = { editing = it }, onNew = { editing = newAlert() })
+                Tab.Journal -> JournalScreen()
             }
         }
     }
