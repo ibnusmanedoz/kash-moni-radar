@@ -193,6 +193,7 @@ fun SnapshotTable(inst: Instrument, s: Snapshot) {
         KV("RSI (14)", fmtOrDash(s.rsi))
         KV("Stoch %K / %D (14,3,3)", "${fmtOrDash(s.stochK)} / ${fmtOrDash(s.stochD)}")
         KV("MACD / signal (12,26,9)", "${fmtPrice(s.macd)} / ${fmtPrice(s.macdSignal)}")
+        KV("MACD histogram", fmtPrice(s.macdHist))
         KV("ADX (14)", fmtOrDash(s.adx))
         KV("+DI / −DI", "${fmtOrDash(s.plusDi)} / ${fmtOrDash(s.minusDi)}")
         KV("EMA 20 / 50", "${fmtPrice(s.ema20)} / ${fmtPrice(s.ema50)}")

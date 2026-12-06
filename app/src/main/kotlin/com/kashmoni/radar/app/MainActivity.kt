@@ -44,11 +44,10 @@ import com.kashmoni.radar.app.ui.AlertBuilderScreen
 import com.kashmoni.radar.app.ui.AlertsScreen
 import com.kashmoni.radar.app.ui.JournalScreen
 import com.kashmoni.radar.app.ui.MarketsScreen
-import com.kashmoni.radar.app.ui.PlaceholderScreen
+import com.kashmoni.radar.app.ui.DecideScreen
 import com.kashmoni.radar.app.ui.RadarScreen
 import com.kashmoni.radar.app.ui.newAlert
 import com.kashmoni.radar.app.ui.theme.KashMoniRadarTheme
-import com.kashmoni.radar.app.ui.theme.RadarGold
 import com.kashmoni.radar.app.ui.theme.TextMid
 import com.kashmoni.radar.core.alert.AlertRule
 
@@ -137,17 +136,7 @@ fun RadarApp() {
                     onNewAlert = { editing = newAlert() },
                 )
                 Tab.Markets -> MarketsScreen(onNewAlert = { symbol, tf -> editing = newAlert(symbol, tf) })
-                Tab.Decide -> PlaceholderScreen(
-                    title = "Decide",
-                    blurb = "Pick a symbol and the app tells you which of the 14 strategies fits the " +
-                        "current market condition right now — long and short, with the reason.",
-                    bullets = listOf(
-                        "Ranked shortlist with a fit score and plain-English why",
-                        "Backtest on that exact symbol and timeframe",
-                        "One tap to pre-fill an alert for the recommended setup",
-                    ),
-                    accent = RadarGold,
-                )
+                Tab.Decide -> DecideScreen(onSetAlert = { editing = it })
                 Tab.Alerts -> AlertsScreen(onEdit = { editing = it }, onNew = { editing = newAlert() })
                 Tab.Journal -> JournalScreen()
             }
