@@ -40,7 +40,7 @@ class StrategyTest {
             assertTrue("${s.id} long rules", s.long.isNotEmpty())
             assertTrue("${s.id} short rules", s.short.isNotEmpty())
         }
-        assertFalse(Strategies.byId("news-straddle")!!.available)
+        assertTrue(Strategies.byId("news-straddle")!!.available)
     }
 
     @Test

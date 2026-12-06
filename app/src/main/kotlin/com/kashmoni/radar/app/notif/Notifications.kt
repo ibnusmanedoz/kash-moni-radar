@@ -72,10 +72,14 @@ object Notifications {
 
     fun title(rule: AlertRule, event: FireEvent): String {
         val tf = Timeframe.of(event.timeframeMin).label
-        return "${rule.direction.prefix} ${event.symbol} $tf · ${rule.name}"
+        val grade = event.grade?.let { " · Grade ${it.name}" } ?: ""
+        return "${rule.direction.prefix} ${event.symbol} $tf · ${rule.name}$grade"
     }
 
-    fun body(event: FireEvent): String = "@ ${Condition.fmt(event.price)} — " + event.details.joinToString(" · ")
+    fun body(event: FireEvent): String {
+        val main = "@ ${Condition.fmt(event.price)} — " + event.details.joinToString(" · ")
+        return if (event.gradeNotes.isEmpty()) main else main + "\n" + event.gradeNotes.joinToString("  ")
+    }
 
     /** True when the phone allows full-screen alarms (Android 14+ asks the user). */
     fun canFullScreen(context: Context): Boolean =

@@ -3,6 +3,7 @@ package com.kashmoni.radar.core.strategy
 import com.kashmoni.radar.core.alert.Condition
 import com.kashmoni.radar.core.indicators.Atr
 import com.kashmoni.radar.core.indicators.Series
+import com.kashmoni.radar.core.market.MarketClass
 import com.kashmoni.radar.core.model.CandleSeries
 import kotlin.math.max
 
@@ -15,6 +16,15 @@ import kotlin.math.max
  * (conservative); after maxBars the trade is closed at that bar's close.
  */
 object Backtester {
+
+    /** Typical round-trip cost (taker fees or spread) per market, % of price. */
+    fun costPct(market: MarketClass): Double = when (market) {
+        MarketClass.CRYPTO_SPOT -> 0.20     // 0.1% taker fee each way
+        MarketClass.CRYPTO_FUT -> 0.10      // 0.05% each way
+        MarketClass.FOREX -> 0.012          // ~1–1.5 pip spread on majors
+        MarketClass.METALS -> 0.035         // gold ~30–40 cents spread
+        MarketClass.SYNTHETICS -> 0.03
+    }
 
     data class Trade(val entryBar: Int, val exitBar: Int, val r: Double)
 
@@ -29,6 +39,11 @@ object Backtester {
         val bars: Int,
         /** The entry conditions are all true on the most recent closed bar. */
         val signalNow: Boolean,
+        /** Trades that started in the most recent third of the data, and their average R. */
+        val recentTrades: Int = 0,
+        val recentExpectancyR: Double = 0.0,
+        /** Round-trip trading cost assumed, as a % of price. */
+        val costPct: Double = 0.0,
     )
 
     /** All conditions true at once (AND). */
@@ -42,7 +57,14 @@ object Backtester {
         return acc
     }
 
-    fun trades(s: CandleSeries, conditions: List<Condition>, direction: Direction, stopAtr: Double, targetR: Double, maxBars: Int): List<Trade> {
+    /**
+     * [costPct] = round-trip cost (fees + spread) as a % of price; it is taken off every trade's R
+     * (cost ÷ risk), so tight-stop scalps pay for their many small trades.
+     */
+    fun trades(
+        s: CandleSeries, conditions: List<Condition>, direction: Direction, stopAtr: Double, targetR: Double, maxBars: Int,
+        costPct: Double = 0.0,
+    ): List<Trade> {
         val n = s.size
         if (n < 3 || conditions.isEmpty()) return emptyList()
         val signal = entries(s, conditions)
@@ -70,14 +92,19 @@ object Backtester {
                 exit = last
                 r = (if (long) s.closes[exit] - entry else entry - s.closes[exit]) / risk
             }
-            out += Trade(i, exit, r)
+            val cost = entry * costPct / 100.0 / risk
+            out += Trade(i, exit, r - cost)
             i = exit + 1
         }
         return out
     }
 
-    fun run(s: CandleSeries, conditions: List<Condition>, direction: Direction, stopAtr: Double, targetR: Double, maxBars: Int): Result {
-        val list = trades(s, conditions, direction, stopAtr, targetR, maxBars)
+    fun run(
+        s: CandleSeries, conditions: List<Condition>, direction: Direction, stopAtr: Double, targetR: Double, maxBars: Int,
+        costPct: Double = 0.0,
+    ): Result {
+        val list = trades(s, conditions, direction, stopAtr, targetR, maxBars, costPct)
+        val recent = list.filter { it.entryBar >= s.size * 2 / 3 }
         val wins = list.count { it.r > 0 }
         val grossWin = list.filter { it.r > 0 }.sumOf { it.r }
         val grossLoss = -list.filter { it.r < 0 }.sumOf { it.r }
@@ -104,6 +131,9 @@ object Backtester {
             maxDrawdownR = dd,
             bars = s.size,
             signalNow = signalNow,
+            recentTrades = recent.size,
+            recentExpectancyR = if (recent.isEmpty()) 0.0 else recent.sumOf { it.r } / recent.size,
+            costPct = costPct,
         )
     }
 }
