@@ -5,6 +5,7 @@ import com.kashmoni.radar.core.model.Candle
 import com.kashmoni.radar.core.model.CandleSeries
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -166,8 +167,8 @@ class Mt5ParityTest {
     @Test
     fun series_helpersIgnoreWarmUpGaps() {
         val rsi = Rsi.compute(CLOSES, 14)
-        assertEquals(rsiRef[39], Series.lastDefined(rsi)!!, tol)
-        assertEquals(null, Series.lastDefined(DoubleArray(5) { Double.NaN }))
+        assertEquals(rsiRef.getValue(39), Series.lastDefined(rsi)!!, tol)
+        assertNull(Series.lastDefined(DoubleArray(5) { Double.NaN }))
         assertTrue(Series.defined(1.0))
         assertFalse(Series.defined(Double.NaN))
     }
