@@ -28,6 +28,7 @@ import com.kashmoni.radar.app.ui.theme.DangerRed
 import com.kashmoni.radar.app.ui.theme.SignalTeal
 import com.kashmoni.radar.app.ui.theme.TextMid
 import com.kashmoni.radar.core.alert.Condition
+import com.kashmoni.radar.core.alert.Grade
 import com.kashmoni.radar.core.market.Timeframe
 
 /** Every alert that fired, newest first, with the conditions that were true at that moment. */
@@ -63,7 +64,7 @@ fun JournalScreen() {
             SectionCard {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        "${e.symbol} ${Timeframe.of(e.timeframeMin).label}",
+                        "${e.direction.prefix} ${e.symbol} ${Timeframe.of(e.timeframeMin).label}",
                         fontWeight = FontWeight.SemiBold,
                         fontSize = 16.sp,
                         modifier = Modifier.weight(1f),
@@ -72,6 +73,13 @@ fun JournalScreen() {
                 }
                 Text("${e.alertName} @ ${Condition.fmt(e.price)}", fontSize = 14.sp)
                 e.details.forEach { Text("✓ $it", fontSize = 12.sp, color = SignalTeal) }
+                e.grade?.let { g ->
+                    Text(
+                        "Grade ${g.name}" + if (e.gradeNotes.isEmpty()) "" else " · " + e.gradeNotes.joinToString(" · "),
+                        fontSize = 12.sp,
+                        color = if (g == Grade.A) OkGreen else TextMid,
+                    )
+                }
                 Hint("Bar opened ${formatTime(e.barTime)}")
             }
         }
