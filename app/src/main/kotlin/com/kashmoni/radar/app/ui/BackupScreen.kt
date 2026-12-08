@@ -91,7 +91,7 @@ fun BackupScreen(onBack: () -> Unit) {
                             e.price.toString(),
                             quote(e.details.joinToString("; ")),
                             // M6: what you did about the alert, and what the trade did, in R.
-                            quote(if (e.taken == null) "unanswered" else if (e.taken) "taken" else "skipped"),
+                            quote(when (e.taken) { null -> "unanswered"; true -> "taken"; false -> "skipped" }),
                             quote(e.outcomeR?.let { "%+.2f".format(it) } ?: ""),
                             quote(e.note),
                             quote(if (e.closedAt > 0) formatTime(e.closedAt) else ""),
