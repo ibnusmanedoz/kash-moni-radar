@@ -6,6 +6,7 @@ import com.kashmoni.radar.app.notif.Notifications
 import com.kashmoni.radar.core.alert.AlertRule
 import com.kashmoni.radar.core.alert.FireEvent
 import com.kashmoni.radar.data.engine.AlertEngine
+import com.kashmoni.radar.data.engine.MarketScanner
 import com.kashmoni.radar.data.feed.MarketData
 import com.kashmoni.radar.data.feed.NewsFeed
 import com.kashmoni.radar.data.feed.Telegram
@@ -30,6 +31,10 @@ class RadarApplication : Application() {
 /** App-wide singletons: one market client, one alert list, one journal, one engine. */
 object Radar {
     lateinit var market: MarketData
+        private set
+
+    /** SPEC §17: one shared loader for the Decide screen, the scanner and the strategy watches. */
+    lateinit var scanner: MarketScanner
         private set
     lateinit var alerts: AlertStore
         private set
@@ -61,6 +66,7 @@ object Radar {
         val app = context.applicationContext
         Notifications.createChannels(app)
         market = MarketData()
+        scanner = MarketScanner(market)
         alerts = AlertStore(File(app.filesDir, "alerts.json"))
         log = FireLogStore(File(app.filesDir, "fires.json"))
         quotes = QuoteStore(File(app.filesDir, "quotes.json"))

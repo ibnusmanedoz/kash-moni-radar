@@ -47,6 +47,7 @@ import com.kashmoni.radar.app.ui.theme.TextMid
 import com.kashmoni.radar.app.ui.theme.WarnAmber
 import com.kashmoni.radar.core.alert.AlertEvaluator
 import com.kashmoni.radar.core.alert.AlertRule
+import com.kashmoni.radar.core.alert.WatchLevel
 import com.kashmoni.radar.core.alert.Match
 import com.kashmoni.radar.core.alert.Trigger
 import com.kashmoni.radar.core.market.Instruments
@@ -163,7 +164,12 @@ private fun StrategyDetail(s: StrategyDef, onBack: () -> Unit, onSetAlert: (Aler
                 val now = System.currentTimeMillis() / 1000
                 val series = AlertEvaluator.closedBars(Radar.market.candles(i, tf.minutes, limit = 1000, maxAgeSec = 60), now)
                 val res = withContext(Dispatchers.Default) {
-                    legalDirs.map { d -> d to Backtester.run(series, s.conditions(d), d, s.stopAtr, s.targetR, s.maxBars) }
+                    legalDirs.map { d ->
+                        d to Backtester.run(
+                            series, s.conditions(d), d, s.stopAtr, s.targetR, s.maxBars,
+                            Backtester.costPct(i.market),
+                        )
+                    }
                 }
                 BtState.Done(i.symbol, res)
             } catch (e: Exception) {
@@ -184,6 +190,14 @@ private fun StrategyDetail(s: StrategyDef, onBack: () -> Unit, onSetAlert: (Aler
             ScreenTitle(s.name)
             Text(s.summary, style = androidx.compose.material3.MaterialTheme.typography.bodyLarge)
             s.note?.let { Text(it, color = WarnAmber, fontSize = 13.sp) }
+            if (s.available && inst != null) {
+                WatchCard(
+                    symbol = symbol,
+                    strategy = s,
+                    defaultLevel = WatchLevel.VALIDATED,
+                    defaultCadence = s.entryTf.first().minutes,
+                )
+            }
 
             SectionCard(title = "At a glance") {
                 KV("Markets", marketsLabel(s))

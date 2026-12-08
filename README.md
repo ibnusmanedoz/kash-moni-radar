@@ -13,6 +13,13 @@ It alerts. It does not trade.
   live market condition (trend · volatility · session · higher-timeframe bias · BTC filter). The app
   tells you *which* strategy fits the symbol in front of you right now, backed by a backtest on that
   exact symbol, and pre-fills an alert for it.
+- 🔭 **Scan markets** — the inverse of strategy selection: name *one* strategy and get every market
+  ranked by how it actually behaves there (trades, win %, expectancy in R, total R, profit factor, max
+  drawdown) *and* by whether the current state fits. Sorted evidence-first, always with its sample
+  size, never hiding the denominator behind a winner.
+- 👀 **Strategy watch** — "tell me when a set-up appears here": a condition-free alert that re-checks
+  one market's strategies each candle close and speaks only when something is finally there (either
+  *fits now*, or *has enough evidence*). For the market that has nothing today.
 - 🧩 **Manual mode** — never limited to presets: build any indicator combination you'd set on MT5.
 - 🧮 **Trade plan** — entry, stop, target in R and position size from your risk %, a "it already ran, don't chase" check, and a one-tap alert left at the entry. The app still never places the order.
 - 📅 **News calendar** — this week's high-impact events, which of your alerts go quiet around them, and the live pause window.
@@ -67,7 +74,7 @@ tools/gen_reference_values.py  independent MT5 reference values for the parity t
 ## Install on the phone
 
 1. Open **https://github.com/ibnusmanedoz/kash-moni-radar/releases/latest**
-2. Download **KashMoniRadar.apk** (≈7 MB, currently v1.7.0)
+2. Download **KashMoniRadar.apk** (≈7 MB, currently v1.8.0)
 3. Open it — Android asks once to allow installing from this source. Done.
 
 Every build is signed with the same key, so a newer APK installs straight over the old one — no
@@ -118,6 +125,7 @@ cached key: `RADAR_KEYSTORE_BASE64`, `RADAR_KEYSTORE_PASSWORD`, `RADAR_KEY_ALIAS
 | v1.5.0 | Stage 2: two-step alerts (`step1` → `step2` within N bars), cross-timeframe confirmations, candle patterns, SuperTrend flip/direction, volume spikes, news pause, A/B/C grading in the live tester | ✅ done |
 | v1.6.0 | Stage 3: **Trade plan** (entry/stop/target in R, position size from your risk %, chase check, alert at the entry), **News calendar** (week's high-impact events, which alerts pause, live window), **Backup & restore** (alerts + settings JSON, journal CSV) — all under Settings › Tools | ✅ done |
 | v1.7.0 | Honesty pass: **DST-aware sessions** (London/NY follow the real exchange clocks), **`trend_unknown` instead of a fake "ranging"** when the data can't be read, trend **strength/maturity/age**, the **squeeze** and **erratic** tags, three new conditions — `trend is up/down/ranging`, `volatility is …`, `squeeze` — plus the composite **trend shift** (new extreme + SuperTrend flip + ADX), and an **evidence gate** so only setups with ≥20 trades and positive expectancy after costs are recommended | ✅ done |
-| docs + parity | No app-code change: **SPEC §5 / §7.1 / §9.2 rewritten to match the shipped code** (VWAP is UTC-day anchored and equal-weight when the feed has no volume, there is no pivot module, the `pullback-ema` rule has no ADX/zone/htf gate, the condition table now lists all 33 `@SerialName`s) and the **parity gate extended** to VWAP (day reset, volume weighting, server offset), SMMA, LWMA, Supertrend, FVG geometry and the swing stop — 72 core tests. **§17.1** now carries the full plan for "Scan markets" (S5), still not approved to build | ✅ done |
+| **v1.8.0** | **Scan markets** (S5, §17.1) — one strategy × every market, ranked by measured behaviour *and* live fit, with the coin-flip count and the skipped list always on screen, a 40-market cap, Stop, and a per-row "tell me when this fits" · **Strategy watches** (S6, §17.2) — a condition-free alert that re-runs one market's strategies each candle close and fires only when a set-up appears (`fits now` / `has enough evidence`); quiet one-shot defaults, a manage dialog instead of the condition builder · the **Decide screen now charges the same costs** as the scanner (recommendations are net of spread/fees) and shares one loader with scans and watches, so the three can never disagree — **89 core tests** | ✅ done |
+| docs + parity | No app-code change: **SPEC §5 / §7.1 / §9.2 rewritten to match the shipped code** (VWAP is UTC-day anchored and equal-weight when the feed has no volume, there is no pivot module, the `pullback-ema` rule has no ADX/zone/htf gate, the condition table now lists all 33 `@SerialName`s) and the **parity gate extended** to VWAP (day reset, volume weighting, server offset), SMMA, LWMA, Supertrend, FVG geometry and the swing stop — 72 core tests. **§17.1** carried the full plan for "Scan markets" (S5), which was approved and built in v1.8.0 | ✅ done |
 | M5 | Strategy catalog + backtester + Decide screen | ✅ done |
 | M6 | Journal + polish + release | ⏳ "I took it" journaling and the v1.0.0 tag left |

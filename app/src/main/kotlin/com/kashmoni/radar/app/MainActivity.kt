@@ -55,6 +55,7 @@ import com.kashmoni.radar.app.ui.MarketsScreen
 import com.kashmoni.radar.app.ui.NewsScreen
 import com.kashmoni.radar.app.ui.PlanScreen
 import com.kashmoni.radar.app.ui.RadarTool
+import com.kashmoni.radar.app.ui.ScanScreen
 import com.kashmoni.radar.app.ui.SettingsScreen
 import com.kashmoni.radar.app.ui.StrategiesScreen
 import com.kashmoni.radar.app.ui.newAlert
@@ -136,6 +137,7 @@ fun RadarApp() {
                         onSetAlert = { tool = null; editing = it },
                     )
                     RadarTool.NEWS -> NewsScreen(onBack = { tool = null })
+                    RadarTool.SCAN -> ScanScreen(onBack = { tool = null })
                     RadarTool.BACKUP -> BackupScreen(onBack = { tool = null })
                 }
             }

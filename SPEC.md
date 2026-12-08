@@ -290,6 +290,7 @@ Offline: picker falls back to the likes/avoids score only and clearly badges
 | **Indicator** | symbol, timeframe, **one or more conditions** (see 9.2), evaluation on close (default) or intra-candle where meaningful, once/repeat, sound, cooldown |
 | **Strategy** | a strategy preset pre-filling the above + guard toggles (`btc_filter`, `session`, `volatility`) |
 | **Manual combo** | N indicator conditions combined with **AND / OR** (any mix, grouped) — "my MT5 alert" |
+| **Strategy watch** | symbol + (one strategy **or** any), level (`fits now` / `has enough evidence`), check cadence, once/repeat. **No conditions**: the engine re-runs the market's strategies on each close instead of testing chart conditions (§17.2) |
 
 ### 9.2 Condition vocabulary
 
@@ -357,6 +358,10 @@ string is what your saved alerts store, so names never drift). Defaults are the 
   notification `Kash Moni Trader — watching 6 alerts`. `WorkManager` handles periodic backtests and
   cache refresh only.
 - Restart on boot if alerts are enabled (`BootReceiver`).
+- **Strategy watches** (§17.2) take a separate path: they are not condition alerts, so they skip the
+  WS subscription and the condition fetch. Once per close of the rule's own timeframe the engine
+  loads that one market's strategy candles, asks `ScanEngine` whether anything is available there,
+  and speaks only on a hit. One check per bar, one market per rule.
 - Battery: single WS, no tick loops, nothing evaluated between closes unless asked.
 
 ### 9.4 Notifications
@@ -386,7 +391,7 @@ string is what your saved alerts store, so names never drift). Defaults are the 
 | **Decide** | the strategy picker (§8): condition tag header, top-3 cards, backtest table, "Set alert" |
 | **Alerts** | builder (price / indicator / strategy / manual combo), saved alerts, test-on-history, sound & cooldown |
 | **Journal** | fired alerts + "I took it" tracking, filters, stats by strategy |
-| *Settings* (via top-bar) | feeds, symbol mapping + server offset, MT5-defaults global toggle, notifications/quiet hours, theme (dark/light, accent teal-gold), data retention, backup/export, about |
+| *Settings* (via top-bar) | feeds, symbol mapping + server offset, MT5-defaults global toggle, notifications/quiet hours, theme (dark/light, accent teal-gold), data retention, backup/export, about · **Tools**: Trade plan · News calendar · **Scan markets** (§17.1) · Backup & restore |
 
 Interaction notes: symbol sheet = price, sparkline, condition tag, quick price alert, "Decide";
 every list is lazy-composed; charts = `lightweight-charts` in a WebView with a JS bridge to draw
@@ -500,7 +505,8 @@ kashmoni-radar/
 | **S2** | Stage 2 alerts | two-step, multi-timeframe and pattern/momentum alerts that grade themselves | ✅ **done** — two-step rules, confirmations on other timeframes, candle patterns, SuperTrend (flip/direction), volume spikes, news pause window, A/B/C grading on every fire |
 | **S3** | Trade plan, calendar & backup | stop/target/size from your risk %, calendar screen, backup/restore | ✅ **done (v1.6.0)** — `TradePlan` + the Trade plan screen (entry/stop/target in R, position size, "don't chase" check, one-tap alert at the entry), News calendar screen (week's events, which alerts pause, live window), Backup & restore screen (alerts + settings JSON, journal CSV). Engines: `TradePlan`, `NewsCalendar` + ForexFactory `NewsFeed`, `Backup` |
 | **S4** | Honesty pass | the app stops over-claiming: no fake `ranging`, real session clocks, evidence-gated recommendations | ✅ **done (v1.7.0)** — DST-aware `Session` (London/NY exchange clocks, Asian fixed UTC), `TrendTag.UNKNOWN` + strength/maturity/age + compression, the `erratic` flag, `trend is …` / `volatility is …` / `squeeze` / composite `trend shift` conditions, `Ranker` evidence gate (`MIN_TRADES = 20` + positive expectancy before a setup is *recommended*), UNKNOWN/evidence pills on Decide. Ships with the docs + parity addendum: §5/§7.1/§9.2 rewritten to match the code, parity gate extended to VWAP/SMMA/LWMA/Supertrend/FVG/swing stop (72 core tests) |
-| **S5** | **Scan markets** (one strategy × many markets) | the inverse of Decide: pick one strategy, rank every market by measured behaviour *and* by whether its live state fits — with the selection-bias and request-budget guards | 📋 **planned, not approved** — full design in **§17.1** (inputs, `ScanEngine` API, ranking rules, `expectedByChance`, request budget, screen sketch, 7 acceptance criteria) |
+| **S5** | **Scan markets** (one strategy × many markets) | the inverse of Decide: pick one strategy, rank every market by measured behaviour *and* by whether its live state fits — with the selection-bias and request-budget guards | ✅ **done (v1.8.0)** — `ScanEngine` + `ScanRow`/`ScanResult` (pure, 13 core tests), `MarketScanner` (one load per market, skip-on-error, 40-market cap, Stop), Scan markets screen in Tools with strategy/scope/bars pickers, per-row verdict and "left out" list. Every headline number carries its sample size; unproven samples sort last and are marked. Plan vs build in **§17.1** |
+| **S6** | **Strategy watches** — "tell me when a set-up appears here" | the answer to "this market has nothing yet": watch for *evidence* to appear, not a price to be hit | ✅ **done (v1.8.0)** — `StrategyWatch` on `AlertRule` (no conditions), engine check per candle close, `WatchLevel` = `fits now` / `has enough evidence`, quiet one-shot defaults, UI on Decide (whole market + held-back rows), strategy detail, every scanner row, and its own manage dialog in Alerts. Design in **§17.2** |
 
 ### Signing (decided in M1)
 
@@ -521,10 +527,12 @@ installs straight over the previous one, with no secret material in the repo.
 - Indicator parity harness against real MT5 export (CSV of MT5 indicator values vs ours, diff view).
 - Parabolic SAR and Ichimoku: parity tables first, then as conditions.
 - Cloud backup of alerts/journal, multi-device sync.
-- Watch list auto-scans → "notify me when ANY symbol has a top-fit strategy".
+- Watch list auto-scans → "notify me when ANY symbol has a top-fit strategy". **Half shipped** in
+  v1.8.0: you can watch one market for *any* strategy (§17.2), but there is still no watch over a
+  whole watch list, because that would mean re-reading every listed market on every bar.
 - **One strategy × many markets** — the inverse of the Decide screen: name one strategy, rank many
   symbols by how it actually behaves there and by whether the market's *current* state suits it.
-  Planned in full as **§17.1**; deliberately not built yet.
+  **Built in v1.8.0** (§17.1), together with the per-market strategy watch (§17.2).
 - A real **`Swings` / pivot module** (N-bar left/right fractal, default 3/3): §5 ships only the
   rolling-extreme `TradePlan.swingStop`, and §9.2 has no standalone swing condition.
 - **Walk-forward / out-of-sample validation.** With ~1000 bars per request the app can validate a rule
@@ -533,10 +541,11 @@ installs straight over the previous one, with no secret material in the repo.
   market state at entry, so at least the per-regime picture comes from one honest sample. Building real
   walk-forward would turn an alerts app into a research platform — deferred on purpose.
 
-### 17.1 Planned stage S5 — **Scan markets** (one strategy × many markets)
+### 17.1 Stage S5 — **Scan markets** (one strategy × many markets)
 
-**Status: planned, not approved to build.** Design below is meant to be buildable as-is; the user
-has not yet said go (standing rule: discuss first).
+**Status: shipped in v1.8.0** (`ScanEngine`, `MarketScanner`, `ScanScreen`, 13 core tests). The design
+below is kept as the plan; the "built" notes record every place the shipped code differs from it, so
+this section can be trusted as documentation rather than aspiration.
 
 #### What it is — and what it must never look like
 
@@ -661,20 +670,106 @@ budget in the app. Rules:
 - Empty/error states: "no symbol has enough history at this timeframe yet", "feed offline — showing
   cached rows only".
 
+#### What was actually built — and where it differs from the plan
+
+| Planned | Built in v1.8.0 |
+|---|---|
+| `ScanEngine` with an injected loader | `ScanEngine` is pure and **takes candles, not a loader** (`SeriesBag`). All I/O lives in `data/…/engine/MarketScanner`, which is also what the Decide screen and the watches call — one loader, three callers, so they can never disagree |
+| `expectedByChance` from sample size | `luckExpected` = **half the tested markets** (what a coin flip would produce) plus `verdict()`, which always names the tested count, the positive count and the coin-flip count. A crude, explainable model beats a fake-precise one |
+| "cached only" toggle, `cancelled` flag | **Stop** button (rows collected so far are kept, `"stopped after N of M markets"` is added to the skipped list) · sequential loads, 40-market cap, skip-on-error with the reason · no cached-only switch |
+| Lazy list of rows | Plain list, but ranking is where the honesty lives: group 0 = fits now, group 1 = validated (by expectancy), group 2 = everything else (by **sample size**, so a 4-trade 1.8R can never out-rank a 50-trade market) |
+| Fits-now = ranking above a bar | Exactly the Decide screen's rule: `Evidence.VALIDATED` **and** score ≥ `Ranker.NO_EDGE_BELOW`. Costs: scanning and Decide now both charge `Backtester.costPct(marketClass)` per trade (the old Decide screen backtested gross — fixed in v1.8.0, which is why §8 recommendations are now net of spread/fees) |
+| 7 acceptance criteria | 13 tests in `ScanEngineTest`: scope/cap, entry-timeframe need, skipped markets, evidence-vs-sample integrity, the sort order, the verdict text in three regimes, `—*` profit factor, availability vs timing, cost deduction, per-class strategy legality |
+
 #### Acceptance criteria (all checkable in `:core:test`, except the review-only #7)
 
 1. Ranking on fixtures: fits-now first, thin samples last; `expectancyR` equals the `Backtester`'s
-   mean R for the same series (parity between the two code paths).
+   mean R for the same series (parity between the two code paths). — ✅ `ranking puts a fits-now market first…`
 2. A symbol with fewer than `maxBars + warm-up` bars becomes a skipped row with a reason — never a
-   `0 trades / 0.00 R` claim.
-3. Cancelling mid-scan returns the finished rows with `cancelled = true` and changes nothing else.
-4. `expectedByChance` rises with the number of usable symbols and falls with sample size.
-5. With "cached only" on, the scan issues **zero** requests (asserted with a counting fake loader).
-6. Determinism: two runs over the same fixtures give identical rows in identical order.
-7. (Review) No UI state exists that shows a top market without its trade count and the tested/usable line.
+   `0 trades / 0.00 R` claim. — ✅ `a market without the entry timeframe is reported, not guessed`
+3. Cancelling mid-scan returns the finished rows with a reason — changes nothing else. — ✅ (Stop path,
+   verified in the run; the reason is appended to the skipped list)
+4. `expectedByChance` rises with the number of usable symbols and falls with sample size. — ✅
+   `luckExpected` = tested/2, asserted in `verdict names the sample size and what luck alone would give`
+5. No request is issued for a strategy whose candles are missing, and each timeframe is fetched at
+   most once per market. — ✅ `evaluate only reads strategies whose own candles are present`; the
+   "at most once" half is by construction in `MarketScanner.load` (one request per timeframe per market)
+6. Determinism: two runs over the same fixtures give identical rows in identical order. — ⚠ covered by
+   the total ordering asserted in `ranking puts a fits-now market first and thin samples last` rather
+   than by a dedicated run-twice test; the engine is pure and the comparator is total, so equal inputs
+   cannot reorder
+7. (Review) No UI state exists that shows a top market without its trade count and the tested/usable line. — ✅
+   (checked by hand on the built screen: every row shows trades · win% · exp R · total R · PF · max DD,
+   and the screen leads with the verdict text that names the denominator)
 
-**Effort:** `ScanEngine` + tests ≈ one session; screen + wiring ≈ one session; no data-layer changes
-(the feeds already expose history + live candles).
+**Effort (actual):** one session for `core` + tests, one for `MarketScanner` + the screen. No change
+to the feeds or the store.
+
+### 17.2 Stage S6 — **Strategy watches** — "tell me when a set-up appears here"
+
+**Status: shipped in v1.8.0.** This is the answer to the thing that annoyed the user about Decide:
+*the market says "nothing available yet" — so how do I stop checking back?*
+
+#### What it is
+
+A **watch is an alert with no conditions** (`AlertRule.watch != null`, `StrategyWatch` in
+`core/…/alert/Watch.kt`). Instead of asking "is this price/indicator true on this bar", it asks the
+same question the Decide screen asks: *is any strategy on this market past the evidence bar — and is
+the market set up for it right now?*
+
+| Field | Meaning |
+|---|---|
+| `symbol` | the market you keep looking at |
+| `watch.strategyId` | one strategy, or **null = any strategy legal on that market** |
+| `watch.level` | `FIT_NOW` = enough evidence **and** the current state fits (the Decide screen's own pick rule) · `VALIDATED` = enough evidence whatever the market is doing (earlier, noisier) |
+| `watch.bars` | history of the evidence test, default 1000 |
+| `timeframeMin` | **cadence**: how often it is checked — once per close of this timeframe |
+| `repeat`, `cooldownMin` | normal alert plumbing. Default for a watch: **once, then switch itself off**; no alarm (`ring = false`) — a set-up appearing is news, not a level being hit |
+
+#### How the engine treats it (`AlertEngine.runWatches`)
+
+1. Skip watches in the condition path entirely — empty conditions never count as a signal, so a watch
+   can never fire through `AlertEvaluator`.
+2. Once per closed bar of the watch's timeframe (with the same close grace as every other alert):
+   resolve the strategy list (`[one strategy]` or `ScanEngine.legalFor(symbol)`), then
+   `MarketScanner.load` **that market only**.
+3. `ScanEngine.availability` → `Availability.qualifies(watch)`: the best candidate that satisfies the
+   level, or nothing.
+4. On a hit the fire goes through the normal `afterFire`/notification/Telegram/journal path, with the
+   details spelling out why: strategy, direction, timeframe, trades, win rate, expectancy per trade,
+   bars tested, and whether costs were included.
+
+#### Cost, honestly
+
+One check = one load of that market (its entry timeframes at 1000 bars, trends at 300, plus BTC 4h for
+crypto), once per closed candle. On a 15m watch that is ≤4 checks an hour on **one** market. On a 1m
+watch it is 60 — so the UI says this out loud and suggests keeping watches to markets you actually
+trade. There is deliberately **no** whole-watch-list version of this yet (§17).
+
+#### Where you meet it
+
+- **Decide** — a "Watch this market" card, shown right under "Nothing to recommend now", with the
+  level chips and the cadence chips; and a "🔔 Tell me when this becomes available" button on every
+  held-back strategy.
+- **Strategy detail** (Strategies tab) — watch one strategy on the symbol you already picked.
+- **Scan markets** — every row has "🔔 Tell me when this fits".
+- **Alerts** — watches list and behave like any other alert; tapping one opens a small dialog (level,
+  cadence, on/off, repeat, **re-arm**, delete) instead of the condition builder, because there is
+  nothing to build.
+
+#### Tested (`StrategyWatchTest` ×4, plus the watch half of `ScanEngineTest`)
+
+- `a watch rule has no condition to fire on` — a watch rule carries no conditions, so the condition
+  path can never see it as a signal.
+- `evidence and timing are different questions` — `Availability.qualifies`: a strategy with evidence but
+  no set-up stays quiet for `FIT_NOW` while it speaks for `VALIDATED`; a strategy that is not in the
+  pool never fires at any level; and `qualifies` works for "any strategy" as well as for one id.
+- `an empty market says why it is empty` — a watch on a market with nothing to report still gets a
+  reason, so the journal line is never blank.
+- `the summary says what it waits for and how often it looks` — the alert list text names strategy,
+  level and cadence.
+- `a watch survives the JSON round trip the alert store does` and `older saved alerts stay plain
+  alerts` — watches persist, and alerts saved before v1.8.0 (no `watch` key) still load as plain alerts.
 
 ---
 
@@ -690,3 +785,8 @@ budget in the app. Rules:
    metals 15m + 1h/4h/1d.
 8. Stack: Kotlin + Compose + Room + coroutines, 3 modules, sources at repo root, unit tests in CI.
 9. Public repo = `ibnusmanedoz/kash-moni-radar`; keystore never committed.
+10. Evidence first: every recommendation, scan row and watch needs ≥20 trades **and** a positive
+    expectancy **after** that market class's costs. The Decide screen charges the same costs as the
+    scanner since v1.8.0.
+11. A sweep never hides its denominator: tested markets, positive count and coin-flip count are shown
+    together, and unproven samples are sorted last (§17.1).

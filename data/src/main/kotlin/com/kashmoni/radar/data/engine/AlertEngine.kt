@@ -12,7 +12,13 @@ import com.kashmoni.radar.core.market.Instrument
 import com.kashmoni.radar.core.market.Instruments
 import com.kashmoni.radar.core.market.MarketClass
 import com.kashmoni.radar.core.model.CandleSeries
+import com.kashmoni.radar.core.alert.StrategyWatch
+import com.kashmoni.radar.core.alert.WatchLevel
+import com.kashmoni.radar.core.market.Timeframe
 import com.kashmoni.radar.core.news.NewsCalendar
+import com.kashmoni.radar.core.strategy.Direction
+import com.kashmoni.radar.core.strategy.ScanEngine
+import com.kashmoni.radar.core.strategy.Strategies
 import com.kashmoni.radar.data.feed.MarketData
 import com.kashmoni.radar.data.feed.NewsFeed
 import com.kashmoni.radar.data.store.AlertStore
@@ -73,7 +79,10 @@ class AlertEngine(
         } catch (ignored: Exception) {
         }
         val active = alerts.rules.value.filter { it.enabled }
-        val groups = active.groupBy { it.symbol to it.timeframeMin }
+        // Strategy watches are not chart conditions: they get one load per bar of their own
+        // timeframe and never a 300-bar condition fetch (SPEC §17.2).
+        val watches = active.filter { it.isWatch }
+        val groups = active.filterNot { it.isWatch }.groupBy { it.symbol to it.timeframeMin }
         for ((key, rules) in groups) {
             val (symbol, tf) = key
             val instrument = Instruments.resolve(symbol)
@@ -110,6 +119,11 @@ class AlertEngine(
                     fail("${rule.name}: ${e.message ?: e.javaClass.simpleName}", nowSec)
                 }
             }
+        }
+        try {
+            runWatches(watches, nowSec)
+        } catch (e: Exception) {
+            fail("watch: ${e.message ?: e.javaClass.simpleName}", nowSec)
         }
         if (settings.value.btcFlipAlert) checkBtcFlip(nowSec)
         _status.value = _status.value.copy(lastCheckAt = nowSec, watching = active.size)
@@ -165,6 +179,95 @@ class AlertEngine(
         )
         log.add(event)
         onFire(updated, event)
+    }
+
+    /**
+     * Strategy watches (SPEC §17.2). For each watch, once per close of its own timeframe: load the
+     * market's strategy candles once, ask the same engine the Decide screen uses whether anything is
+     * available there, and speak only when the watch's own level is met.
+     *
+     * Everything else (one-shot vs repeating, cooldown, Telegram copy, the journal) is the ordinary
+     * alert plumbing, so a watch behaves like any other alert in the rest of the app.
+     */
+    private suspend fun runWatches(rules: List<AlertRule>, nowSec: Long) {
+        if (rules.isEmpty()) return
+        val scanner = MarketScanner(market)
+        for (r in rules) {
+            val rule = alerts.get(r.id) ?: continue          // may have been edited meanwhile
+            val watch = rule.watch ?: continue
+            if (!rule.enabled) continue
+            val instrument = Instruments.resolve(rule.symbol) ?: continue
+            val tfSec = rule.timeframeMin * 60L
+            val barOpen = nowSec / tfSec * tfSec
+            val k = "watch|${rule.id}"
+            if ((lastBarHandled[k] ?: 0L) >= barOpen) continue
+            if (nowSec - barOpen < closeGraceSec) continue
+            if (!rule.repeat && rule.fireCount > 0) {
+                // A one-shot watch that has already spoken: stop looking at it.
+                lastBarHandled[k] = barOpen
+                continue
+            }
+            val cooldown = rule.cooldownMin * 60L
+            if (cooldown > 0 && rule.lastFiredAt > 0 && nowSec - rule.lastFiredAt < cooldown) continue
+
+            val strategies = watch.strategyId?.let { id -> Strategies.byId(id)?.let { listOf(it) } }
+                ?: ScanEngine.legalFor(instrument)
+            if (strategies.isEmpty()) continue
+
+            val barTime = barOpen - tfSec
+            lastBarHandled[k] = barOpen
+
+            val problems = ArrayList<String>()
+            val bag = try {
+                scanner.load(instrument, strategies, watch.bars, problems, extraTf = rule.timeframeMin)
+            } catch (e: Exception) {
+                fail("${rule.name}: ${e.message ?: e.javaClass.simpleName}", nowSec)
+                continue
+            }
+            val available = ScanEngine.availability(instrument, bag, strategies, watch.bars)
+            val hit = available.qualifies(watch) ?: continue
+            val bt = hit.backtest
+
+            val out = AlertEvaluator.Outcome(
+                fired = true,
+                barTime = barTime,
+                price = available.price ?: 0.0,
+                checks = emptyList(),
+                series = null,
+            )
+            val updated = AlertEvaluator.afterFire(rule, out, nowSec)
+            alerts.upsert(updated)
+            val why = ArrayList<String>()
+            if (watch.anyStrategy) why += "Available now: ${hit.strategy.name}"
+            else why += "${hit.strategy.name} is available on ${rule.symbol}"
+            why += hit.direction.label + " · " + Timeframe.of(hit.strategy.entryTf.first().minutes).label
+            if (bt != null) {
+                why += "%d trades · %.0f%% won · %+.2fR per trade".format(bt.trades, bt.winRate * 100, bt.expectancyR)
+                why += "evidence test on ${bt.bars} bars" + if (bt.costPct > 0) " (costs included)" else ""
+            }
+            why += when (watch.level) {
+                WatchLevel.FIT_NOW -> "Evidence is there and this market is set up for it now"
+                WatchLevel.VALIDATED -> "Enough evidence on this market — the moment may not be right"
+            }
+            val event = FireEvent(
+                id = UUID.randomUUID().toString(),
+                direction = when (hit.direction) {
+                    Direction.LONG -> AlertDirection.BUY
+                    Direction.SHORT -> AlertDirection.SELL
+                },
+                alertId = rule.id,
+                alertName = rule.name,
+                symbol = rule.symbol,
+                timeframeMin = rule.timeframeMin,
+                barTime = barTime,
+                firedAt = nowSec,
+                price = out.price,
+                details = why,
+                grade = null,
+            )
+            log.add(event)
+            onFire(updated, event)
+        }
     }
 
     /** Bitcoin 4h trend flip: EMA20 crossing EMA50 on the bar that just closed. */

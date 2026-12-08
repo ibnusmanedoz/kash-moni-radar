@@ -88,13 +88,29 @@ data class AlertRule(
     val minGrade: Grade? = null,
     /** Stay silent around high-impact news for this symbol's currencies (window in settings). */
     val newsPause: Boolean = false,
+    /**
+     * When set this is not a chart alert at all: it watches whether a STRATEGY becomes available on
+     * the market (SPEC §17.2). [conditions] is then empty and ignored, and the background engine
+     * re-runs the market's strategies on every close of [timeframeMin] instead.
+     */
+    val watch: StrategyWatch? = null,
 ) {
+    /** A strategy watch — "tell me when a set-up appears here" — rather than a price condition. */
+    val isWatch: Boolean get() = watch != null
+
     fun step1Summary(): String {
         val joiner = if (match == Match.ALL) " AND " else " OR "
         return conditions.joinToString(joiner) { it.describe() }
     }
 
     fun summary(): String = buildString {
+        watch?.let { w ->
+            append(if (w.anyStrategy) "Any strategy on this market" else "One strategy (" + w.strategyId + ")")
+            append(" · ").append(w.level.label.lowercase())
+            append(" · checked every ").append(Timeframe.of(timeframeMin).label).append(" close")
+            append(" · ").append(w.bars).append("-bar evidence test")
+            return@buildString
+        }
         append(step1Summary())
         if (step2.isNotEmpty()) append(" → then within $step2WithinBars bars: ").append(step2.joinToString(" AND ") { it.describe() })
         confirm.forEach { append(" · ").append(it.describe()) }

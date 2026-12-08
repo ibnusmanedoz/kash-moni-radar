@@ -110,7 +110,7 @@ fun <T> ChoiceChips(options: List<T>, selected: T, label: (T) -> String, onSelec
 }
 
 /** Extra screens that hang off Settings (gear icon) instead of the bottom bar. */
-enum class RadarTool { PLAN, NEWS, BACKUP }
+enum class RadarTool { PLAN, NEWS, BACKUP, SCAN }
 
 /** Number input that keeps whatever the user is typing and only reports valid numbers.
  *  [key] re-seeds the text: change it when the screen fills the field in for the user.

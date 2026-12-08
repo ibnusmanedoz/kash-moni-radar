@@ -62,6 +62,7 @@ import com.kashmoni.radar.core.strategy.Evidence
 import com.kashmoni.radar.core.strategy.MarketReader
 import com.kashmoni.radar.core.strategy.MarketState
 import com.kashmoni.radar.core.strategy.Ranker
+import com.kashmoni.radar.core.strategy.ScanEngine
 import com.kashmoni.radar.core.strategy.Strategies
 import com.kashmoni.radar.core.strategy.StrategyDef
 import com.kashmoni.radar.core.strategy.TrendTag
@@ -86,71 +87,36 @@ private sealed interface DecideState {
 }
 
 /**
- * The strategy picker (SPEC §8): reads the market condition, backtests every legal strategy on THIS
- * symbol through the same engine as the alerts, ranks them, and pre-fills an alert for the pick.
+ * One market, every legal strategy. The candles come from the shared
+ * [com.kashmoni.radar.data.engine.MarketScanner] and the reading from
+ * [ScanEngine] — the same code the markets scanner and the strategy watches use, so all three
+ * charge the same trading costs and can never disagree about what "has evidence" means.
  */
 private suspend fun analyse(instrument: Instrument, progress: (String) -> Unit): DecideState {
-    val legal = Strategies.all.filter { s ->
-        Direction.entries.any { d -> Ranker.isLegal(s, instrument, d, null) }
-    }
+    val legal = ScanEngine.legalFor(instrument)
     if (legal.isEmpty()) return DecideState.Failed("No strategy applies to ${instrument.symbol}.")
 
-    val now = System.currentTimeMillis() / 1000
-    val series = HashMap<Pair<Int, Int>, CandleSeries>()
     val problems = ArrayList<String>()
-
-    suspend fun load(inst: Instrument, tf: Timeframe, limit: Int): CandleSeries? {
-        val key = tf.minutes to limit
-        if (inst == instrument) series[key]?.let { return it }
-        return try {
-            val s = AlertEvaluator.closedBars(Radar.market.candles(inst, tf.minutes, limit = limit, maxAgeSec = 60), now)
-            if (inst == instrument) series[key] = s
-            s
-        } catch (e: Exception) {
-            problems += "${inst.symbol} ${tf.label}: ${e.message}"
-            null
-        }
+    val loaded = try {
+        progress("Loading ${instrument.symbol} candles…")
+        Radar.scanner.load(instrument, legal, ScanEngine.DEFAULT_BARS, problems, progress)
+    } catch (e: Exception) {
+        return DecideState.Failed(e.message ?: e.javaClass.simpleName)
     }
-
-    val entryTfs = legal.map { it.entryTf.first() }.toSet()
-    val trendTfs = legal.map { it.trendTf }.toSet()
-    for (tf in entryTfs) {
-        progress("Loading ${instrument.symbol} ${tf.label} candles…")
-        load(instrument, tf, 1000)
-    }
-    for (tf in trendTfs) {
-        progress("Loading ${tf.label} trend…")
-        load(instrument, tf, 300)
-    }
-    val btc = if (instrument.market == MarketClass.CRYPTO_SPOT || instrument.market == MarketClass.CRYPTO_FUT) {
-        progress("Checking BTC 4h…")
-        Instruments.resolve("BTCUSDT")?.let { load(it, Timeframe.H4, 300) }
-    } else null
 
     progress("Backtesting ${legal.size} strategies on ${instrument.symbol}…")
     val candidates = withContext(Dispatchers.Default) {
-        val out = ArrayList<Candidate>()
-        for (s in legal) {
-            val tf = s.entryTf.first()
-            val entry = series[tf.minutes to 1000] ?: continue
-            val trend = series[s.trendTf.minutes to 300] ?: series[s.trendTf.minutes to 1000]
-            val state = MarketReader.read(entry, trend, btc) ?: continue
-            for (d in Direction.entries) {
-                if (!Ranker.isLegal(s, instrument, d, state)) continue
-                val bt = Backtester.run(entry, s.conditions(d), d, s.stopAtr, s.targetR, s.maxBars)
-                Ranker.score(s, instrument, d, state, bt)?.let { out += it }
-            }
-        }
-        Ranker.rank(out)
+        ScanEngine.evaluate(instrument, loaded, legal, ScanEngine.DEFAULT_BARS)
     }
 
-    // Header: the market at 15m if we have it, otherwise the first entry timeframe we loaded.
-    val headerTf = if (Timeframe.M15 in entryTfs) Timeframe.M15 else entryTfs.first()
-    val header = series[headerTf.minutes to 1000]?.let { e ->
-        MarketReader.read(e, series[Timeframe.H1.minutes to 300] ?: series[Timeframe.H4.minutes to 300], btc)
+    // Header: the market at 15m if we have it, otherwise the shortest entry timeframe we loaded.
+    val headerTf = if (loaded[Timeframe.M15.minutes] != null) Timeframe.M15
+    else Timeframe.of(loaded.byTf.keys.minOrNull() ?: Timeframe.M15.minutes)
+    val header = loaded[headerTf.minutes]?.let { e ->
+        MarketReader.read(e, loaded[Timeframe.H1.minutes] ?: loaded[Timeframe.H4.minutes], loaded.btc4h)
     }
     if (candidates.isEmpty() && problems.isNotEmpty()) return DecideState.Failed(problems.joinToString("\n"))
-    return DecideState.Done(instrument, header, headerTf, candidates, problems, now)
+    return DecideState.Done(instrument, header, headerTf, candidates, problems, loaded.at)
 }
 
 fun alertFromStrategy(c: Candidate, symbol: String): AlertRule {
@@ -225,8 +191,12 @@ fun DecideScreen(onSetAlert: (AlertRule) -> Unit) {
                         st.ranked.firstOrNull()?.let { top ->
                             Hint("Best fit was ${top.strategy.name} (${top.score}) but it was held back: ${top.evidence.label}.")
                         }
+                        Hint("Rather than checking back here, let Radar tell you the moment something appears.")
                     }
                 }
+
+                // SPEC §17.2: "nothing here yet" is exactly when a watch is worth setting.
+                WatchCard(symbol = st.instrument.symbol, defaultCadence = st.headerTf.minutes)
                 recommendations.take(3).forEachIndexed { i, c ->
                     StrategyCard(rank = i + 1, c = c, onSetAlert = { onSetAlert(alertFromStrategy(c, st.instrument.symbol)) })
                 }
@@ -239,6 +209,11 @@ fun DecideScreen(onSetAlert: (AlertRule) -> Unit) {
                             Hint("These match the conditions but don't have the evidence behind them — ranking alone isn't advice.")
                             heldBack.forEachIndexed { i, c ->
                                 RankRow(i + recommendations.size + 1, c) { onSetAlert(alertFromStrategy(c, st.instrument.symbol)) }
+                                WatchButton(
+                                    symbol = st.instrument.symbol,
+                                    strategy = c.strategy,
+                                    label = "Tell me when this becomes available",
+                                )
                                 HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
                             }
                         }
@@ -249,8 +224,10 @@ fun DecideScreen(onSetAlert: (AlertRule) -> Unit) {
                 if (st.problems.isNotEmpty()) Hint("Data issues: " + st.problems.joinToString("; "))
                 Hint(
                     "Backtest: up to 1000 closed bars on each strategy's entry timeframe, entry at the signal close, " +
-                        "stop = ATR multiple, target in R, stop assumed first if both are hit in one bar. " +
-                        "Past results don't guarantee future ones. Analysed ${formatClock(st.at)}.",
+                        "stop = ATR multiple, target in R, stop assumed first if both are hit in one bar, and this " +
+                        "market class's spread and fees taken off every trade. A setup is only offered when it has " +
+                        at least 20 trades AND a positive expectancy here — past results still don't guarantee " +
+                        "future ones. Analysed ${formatClock(st.at)}.",
                 )
             }
         }

@@ -1,0 +1,314 @@
+package com.kashmoni.radar.core.strategy
+
+import com.kashmoni.radar.core.alert.StrategyWatch
+import com.kashmoni.radar.core.alert.WatchLevel
+import com.kashmoni.radar.core.market.Instrument
+import com.kashmoni.radar.core.market.MarketClass
+import com.kashmoni.radar.core.model.CandleSeries
+
+/**
+ * The candles one symbol's analysis needs, keyed by timeframe in minutes, plus Bitcoin's 4h trend
+ * for the crypto guards. The app fills this; [ScanEngine] only reads it, so everything here is
+ * testable on a plain JVM with fixtures (SPEC §17).
+ */
+data class SeriesBag(
+    val byTf: Map<Int, CandleSeries>,
+    val btc4h: CandleSeries? = null,
+    /** Last closed price of the symbol — used for the alert text, not for the maths. */
+    val lastClose: Double? = null,
+    /** When the bag was filled (epoch seconds). */
+    val at: Long = 0,
+) {
+    operator fun get(minutes: Int): CandleSeries? = byTf[minutes]
+}
+
+/**
+ * One market's answer inside a scan. Every headline number carries its sample size, because a scan
+ * of many markets always produces a flattering winner (SPEC §17.1, anti-hype rule).
+ */
+data class ScanRow(
+    val symbol: String,
+    val label: String,
+    val market: MarketClass,
+    /** The better side on this market, per the ranking. */
+    val direction: Direction,
+    val bars: Int,
+    val trades: Int,
+    val wins: Int,
+    val winRate: Double,
+    val expectancyR: Double,
+    val totalR: Double,
+    /** null when there was no losing trade — an undefined ratio, never shown as ∞ or 99. */
+    val profitFactor: Double?,
+    val maxDrawdownR: Double,
+    val evidence: Evidence,
+    val score: Int,
+    val signalOnLastBar: Boolean,
+    /** Enough evidence AND the market is set up for it now. */
+    val fitsNow: Boolean,
+) {
+    /** "Looks profitable": at least one closed trade and a positive expectancy after costs. */
+    val positive: Boolean get() = trades > 0 && expectancyR > 0
+
+    fun profitFactorText(): String = profitFactor?.let { "%.2f".format(it) } ?: "—*"
+}
+
+/**
+ * The whole sweep: one strategy across many markets (SPEC §17.1).
+ *
+ * Honesty is built into the type: [ranked] never puts a thin sample above a solid one, and
+ * [verdict] always says how many markets were tested and how many would look good by chance alone.
+ */
+data class ScanResult(
+    val strategy: StrategyDef,
+    val bars: Int,
+    /** Every market that returned usable data. */
+    val rows: List<ScanRow>,
+    /** Markets left out, with the reason — never silently dropped. */
+    val skipped: List<String>,
+    val at: Long = 0,
+) {
+    val tested: Int get() = rows.size
+
+    val profitable: Int get() = rows.count { it.positive }
+
+    val validated: Int get() = rows.count { it.evidence == Evidence.VALIDATED }
+
+    val fitNow: Int get() = rows.count { it.fitsNow }
+
+    /** How many rows would look profitable if the edge were a coin flip. */
+    val luckExpected: Double get() = rows.size / 2.0
+
+    /**
+     * Fits-now markets first, then validated samples by expectancy — and only then everything else,
+     * ordered by sample size. A thin sample is never presented as a ranking: 4 trades at 1.8R is
+     * noise, so it can't out-rank a 50-trade market just because its average is bigger.
+     */
+    val ranked: List<ScanRow>
+        get() = rows.sortedWith(
+            Comparator { a, b ->
+                val g = group(a) - group(b)
+                when {
+                    g != 0 -> g
+                    group(a) <= 1 -> -a.expectancyR.compareTo(b.expectancyR)
+                    else -> -a.trades.compareTo(b.trades)
+                }
+            },
+        )
+
+    /** 0 = fits now, 1 = enough evidence, 2 = not proven. */
+    private fun group(r: ScanRow): Int = when {
+        r.fitsNow -> 0
+        r.evidence == Evidence.VALIDATED -> 1
+        else -> 2
+    }
+
+    /**
+     * One honest sentence about the sweep. It deliberately never says "found the best market":
+     * with N markets, something always looks good.
+     */
+    fun verdict(): String {
+        if (rows.isEmpty()) {
+            return "No market returned usable data for ${strategy.name} — nothing to compare."
+        }
+        val n = rows.size
+        val luck = if (n % 2 == 0) "${n / 2}" else "%.1f".format(luckExpected)
+        val shade = when {
+            profitable < luckExpected - 0.5 ->
+                "Fewer markets are positive than chance alone would give, so this is noise."
+            profitable <= luckExpected + 0.5 ->
+                "That is about what chance alone would give — no evidence of a real edge yet."
+            profitable < n * 0.75 ->
+                "More than chance alone, but not much more — weak at best."
+            else ->
+                "Well above chance. The top row is still the luckiest market of the sweep: treat it as a candidate, not a conclusion."
+        }
+        return "Tested $n markets · $profitable show a positive expectancy · $validated have enough " +
+            "evidence (≥${Ranker.MIN_TRADES} trades). A coin flip would put about $luck of $n there. $shade"
+    }
+}
+
+/**
+ * "Is anything worth recommending on this market right now?" — the question behind both the Decide
+ * screen's held-back note and a [StrategyWatch].
+ */
+data class Availability(
+    val symbol: String,
+    /** How many (strategy, direction) pairs were evaluated. */
+    val tested: Int,
+    /** Evidence gate passed (≥[Ranker.MIN_TRADES] trades, positive expectancy), best score first. */
+    val validated: List<Candidate>,
+    /** Validated AND set up for this market right now. */
+    val fitNow: List<Candidate>,
+    /** Best-scoring candidate whatever its evidence — what "nothing yet" is missing. */
+    val best: Candidate?,
+    val price: Double?,
+    val at: Long = 0,
+) {
+    val anything: Boolean get() = validated.isNotEmpty()
+
+    /** Reasons the market has nothing, in plain words. */
+    fun whyNothing(): List<String> {
+        if (anything) return emptyList()
+        val out = ArrayList<String>()
+        val thin = tested
+        if (thin == 0) out += "no strategy could be read on this market"
+        else out += "$thin strategy readings, none past the evidence bar"
+        best?.let { c ->
+            val t = c.backtest?.trades ?: 0
+            out += when {
+                t < Ranker.MIN_TRADES -> "closest was ${c.strategy.name}: only $t trades in the test"
+                (c.backtest?.expectancyR ?: 0.0) <= 0.0 ->
+                    "${c.strategy.name} traded enough but not at a profit here (%.2fR per trade)".format(c.backtest!!.expectancyR)
+                else -> "${c.strategy.name} has the evidence but this isn't the moment"
+            }
+        }
+        return out
+    }
+
+    /** The candidate that satisfies [watch] — null when the watch should stay quiet. */
+    fun qualifies(watch: StrategyWatch): Candidate? {
+        val pool = when (watch.level) {
+            WatchLevel.FIT_NOW -> fitNow
+            WatchLevel.VALIDATED -> validated
+        }
+        val id = watch.strategyId ?: return pool.firstOrNull()
+        return pool.firstOrNull { it.strategy.id == id }
+    }
+}
+
+/**
+ * SPEC §17 — read every legal strategy on a market, and sweep ONE strategy across many markets.
+ *
+ * Pure and synchronous: the caller supplies the candles. That keeps the whole thing unit-testable
+ * and makes the request budget the app's business (one load per market, skipped on error).
+ */
+object ScanEngine {
+
+    /** Bars the evidence backtest uses by default. */
+    const val DEFAULT_BARS = 1000
+
+    /** Bars used for trend series (need far fewer than the entry series). */
+    const val TREND_BARS = 300
+
+    /** Cap on markets in one sweep, so a scan can't turn into hundreds of requests. */
+    const val MARKET_CAP = 40
+
+    /** Strategies that can legally be offered for this instrument, in any direction. */
+    fun legalFor(instrument: Instrument): List<StrategyDef> =
+        Strategies.all.filter { s -> Direction.entries.any { d -> Ranker.isLegal(s, instrument, d, null) } }
+
+    /** The entry timeframes a scan of [strategies] on one symbol must fetch at full history. */
+    fun entryTimeframes(strategies: List<StrategyDef>): Set<Int> =
+        strategies.map { it.entryTf.first().minutes }.toSet()
+
+    /** The trend timeframes the same strategies need (a shorter history is enough). */
+    fun trendTimeframes(strategies: List<StrategyDef>): Set<Int> =
+        strategies.map { it.trendTf.minutes }.toSet()
+
+    /**
+     * One symbol, many strategies: read the market state, backtest every legal direction through the
+     * same [Condition] code the alerts use, and rank — exactly what the Decide screen shows.
+     * Strategies whose entry series is missing are skipped, not guessed at.
+     */
+    fun evaluate(
+        instrument: Instrument,
+        bag: SeriesBag,
+        strategies: List<StrategyDef> = legalFor(instrument),
+        bars: Int = DEFAULT_BARS,
+    ): List<Candidate> {
+        val out = ArrayList<Candidate>()
+        for (s in strategies) {
+            if (!Direction.entries.any { d -> Ranker.isLegal(s, instrument, d, null) }) continue
+            val entry = bag[s.entryTf.first().minutes] ?: continue
+            if (entry.size < 60) continue
+            val trend = bag[s.trendTf.minutes]
+            val state = MarketReader.read(entry, trend, bag.btc4h) ?: continue
+            for (d in Direction.entries) {
+                if (!Ranker.isLegal(s, instrument, d, state)) continue
+                val bt = Backtester.run(entry, s.conditions(d), d, s.stopAtr, s.targetR, s.maxBars, Backtester.costPct(instrument.market))
+                Ranker.score(s, instrument, d, state, bt)?.let { out += it }
+            }
+        }
+        return Ranker.rank(out)
+    }
+
+    /** Everything a strategy watch needs to answer "is anything available here?" */
+    fun availability(
+        instrument: Instrument,
+        bag: SeriesBag,
+        strategies: List<StrategyDef>,
+        bars: Int = DEFAULT_BARS,
+    ): Availability {
+        val candidates = evaluate(instrument, bag, strategies, bars)
+        val validated = candidates.filter { it.evidence == Evidence.VALIDATED }.sortedByDescending { it.score }
+        val fit = validated.filter { it.score >= Ranker.NO_EDGE_BELOW }
+        return Availability(
+            symbol = instrument.symbol,
+            tested = candidates.size,
+            validated = validated,
+            fitNow = fit,
+            best = candidates.firstOrNull(),
+            price = bag.lastClose ?: candidates.firstOrNull()?.let { bag[it.strategy.entryTf.first().minutes]?.last()?.close },
+            at = bag.at,
+        )
+    }
+
+    /**
+     * One market's row for a scan of [strategy]. Null when the market has no usable data for it
+     * (the caller reports that market as skipped instead of showing a zero).
+     */
+    fun row(
+        strategy: StrategyDef,
+        instrument: Instrument,
+        bag: SeriesBag,
+        bars: Int = DEFAULT_BARS,
+    ): ScanRow? {
+        val tf = strategy.entryTf.first()
+        val entry = bag[tf.minutes] ?: return null
+        if (entry.size < 60) return null
+        val state = MarketReader.read(entry, bag[strategy.trendTf.minutes], bag.btc4h) ?: return null
+        if (!Direction.entries.any { Ranker.isLegal(strategy, instrument, it, state) }) return null
+
+        var best: Candidate? = null
+        for (d in Direction.entries) {
+            if (!Ranker.isLegal(strategy, instrument, d, state)) continue
+            val bt = Backtester.run(entry, strategy.conditions(d), d, strategy.stopAtr, strategy.targetR, strategy.maxBars, Backtester.costPct(instrument.market))
+            val c = Ranker.score(strategy, instrument, d, state, bt) ?: continue
+            if (best == null || c.score > best!!.score) best = c
+        }
+        val c = best ?: return null
+        val bt = c.backtest ?: return null
+        return ScanRow(
+            symbol = instrument.symbol,
+            label = instrument.label,
+            market = instrument.market,
+            direction = c.direction,
+            bars = bt.bars,
+            trades = bt.trades,
+            wins = bt.wins,
+            winRate = bt.winRate,
+            expectancyR = bt.expectancyR,
+            totalR = bt.totalR,
+            profitFactor = if (bt.profitFactor >= 99.0) null else bt.profitFactor,
+            maxDrawdownR = bt.maxDrawdownR,
+            evidence = c.evidence,
+            score = c.score,
+            signalOnLastBar = bt.signalNow,
+            fitsNow = c.recommended && c.score >= Ranker.NO_EDGE_BELOW,
+        )
+    }
+
+    /** Wraps the rows a sweep produced into a [ScanResult]. */
+    fun result(
+        strategy: StrategyDef,
+        rows: List<ScanRow>,
+        skipped: List<String> = emptyList(),
+        bars: Int = DEFAULT_BARS,
+        at: Long = 0,
+    ): ScanResult = ScanResult(strategy, bars, rows, skipped, at)
+
+    /** The markets one sweep runs over: one market class, or everything, capped by [MARKET_CAP]. */
+    fun scope(instruments: List<Instrument>, market: MarketClass? = null): List<Instrument> =
+        instruments.filter { market == null || it.market == market }.distinctBy { it.symbol }.take(MARKET_CAP)
+}

@@ -156,6 +156,10 @@ fun SettingsScreen(onBack: () -> Unit, onAskNotifications: () -> Unit, onOpenToo
                     "This week's high-impact events and the news pause window",
                 ) { onOpenTool(RadarTool.NEWS) }
                 ToolRow(
+                    "Scan markets",
+                    "Run one strategy across many markets and see where it has actually worked",
+                ) { onOpenTool(RadarTool.SCAN) }
+                ToolRow(
                     "Backup & restore",
                     "Move alerts and settings to a new phone, export the journal",
                 ) { onOpenTool(RadarTool.BACKUP) }

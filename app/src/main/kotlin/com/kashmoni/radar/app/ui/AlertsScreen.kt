@@ -55,6 +55,7 @@ fun AlertsScreen(onEdit: (AlertRule) -> Unit, onNew: () -> Unit, onOpenSettings:
     val status by Radar.engine.status.collectAsState()
     val setupOk = rememberSetupOk()
     var confirmDelete by remember { mutableStateOf<AlertRule?>(null) }
+    var editWatch by remember { mutableStateOf<AlertRule?>(null) }
 
     Column(Modifier.fillMaxSize()) {
     // Monitoring bar: one line of status + a nudge when the phone isn't set up for background alerts.
@@ -92,7 +93,9 @@ fun AlertsScreen(onEdit: (AlertRule) -> Unit, onNew: () -> Unit, onOpenSettings:
             ) {
                 item { Spacer(Modifier.height(4.dp)) }
                 items(rules, key = { it.id }) { rule ->
-                    SectionCard(modifier = Modifier.clickable { onEdit(rule) }) {
+                    // A strategy watch has no conditions to edit, so it opens its own small dialog
+                    // instead of the condition builder (SPEC §17.2).
+                    SectionCard(modifier = Modifier.clickable { if (rule.isWatch) editWatch = rule else onEdit(rule) }) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
                                 Text(rule.name.ifBlank { rule.symbol }, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
@@ -140,6 +143,8 @@ fun AlertsScreen(onEdit: (AlertRule) -> Unit, onNew: () -> Unit, onOpenSettings:
         )
     }
     }
+
+    editWatch?.let { rule -> WatchDialog(rule) { editWatch = null } }
 
     confirmDelete?.let { rule ->
         AlertDialog(
