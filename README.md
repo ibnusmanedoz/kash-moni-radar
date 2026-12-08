@@ -64,7 +64,7 @@ tools/gen_reference_values.py  independent MT5 reference values for the parity t
 ## Install on the phone
 
 1. Open **https://github.com/ibnusmanedoz/kash-moni-radar/releases/latest**
-2. Download **KashMoniRadar.apk** (≈6.3 MB)
+2. Download **KashMoniRadar.apk** (≈7 MB, currently v1.5.0)
 3. Open it — Android asks once to allow installing from this source. Done.
 
 Every build is signed with the same key, so a newer APK installs straight over the old one — no
@@ -109,8 +109,10 @@ cached key: `RADAR_KEYSTORE_BASE64`, `RADAR_KEYSTORE_PASSWORD`, `RADAR_KEY_ALIAS
 |---|---|---|
 | M0 | Spec, strategy catalog, identity, icon set | ✅ done |
 | M1 | Gradle skeleton + CI shipping a signed APK | ✅ done (build #2 green, 14 parity tests passing) |
-| M2 | `core` indicators + MT5 parity tests | ✅ RSI, ATR, MAs, Stochastic, MACD, ADX/±DI, Bollinger (30 tests) · SuperTrend, PSAR, Ichimoku later |
-| M3 | Feeds + candles + condition engine | ✅ Binance spot/futures + Deriv (forex, metals, synthetics) live; 14 condition types, AND/OR |
+| M2 | `core` indicators + MT5 parity tests | ✅ RSI, ATR, MAs, Stochastic, MACD, ADX/±DI, Bollinger, SuperTrend — 20 parity tests |
+| M3 | Feeds + candles + condition engine | ✅ Binance spot/futures + Deriv (forex, metals, synthetics) live; 29 condition types, AND/OR |
 | M4 | Alerts + notifications + background service | ✅ on-close / intra-candle, once-per-bar, one-shot, cooldown, boot restart, journal |
+| v1.5.0 | Stage 2: two-step alerts (`step1` → `step2` within N bars), cross-timeframe confirmations, candle patterns, SuperTrend flip/direction, volume spikes, news pause, A/B/C grading in the live tester | ✅ done |
 | M5 | Strategy catalog + backtester + Decide screen | ⏳ next |
-| M6 | Journal + polish + release | ⏳ |
+| M6 | Trade-plan, news calendar and backup **screens** (engines are in `core`) | ⏳ stage 3 |
+| M7 | Journal + polish + release | ⏳ |
