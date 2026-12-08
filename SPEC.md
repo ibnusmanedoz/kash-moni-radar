@@ -533,26 +533,26 @@ installs straight over the previous one, with no secret material in the repo.
   market state at entry, so at least the per-regime picture comes from one honest sample. Building real
   walk-forward would turn an alerts app into a research platform — deferred on purpose.
 
-## 17.1 Planned stage S5 — **Scan markets** (one strategy × many markets)
+### 17.1 Planned stage S5 — **Scan markets** (one strategy × many markets)
 
 **Status: planned, not approved to build.** Design below is meant to be buildable as-is; the user
 has not yet said go (standing rule: discuss first).
 
-### What it is — and what it must never look like
+#### What it is — and what it must never look like
 
 Decide answers "which strategy suits *this* symbol right now". Scan answers the inverse:
 "**I have decided to trade this one strategy — which markets suit *it* right now, and how has it
-actually behaved there?**" It stays alerts-only (no orders, no keys, §18.1). It is a screening tool,
+actually behaved there?**" It stays alerts-only (no orders, no keys — §18). It is a screening tool,
 so every screen state has to make the sample size impossible to miss: this feature is where
 selection bias would do the most damage, because the natural human reading of a sorted table is
 "top row = the best market".
 
-### Where it lives
+#### Where it lives
 
 Settings › Tools › **Scan markets**, plus a **"Scan with this strategy"** button in the strategy
 detail sheet on the Strategies tab. Result screen is its own route (it is a table, not a pill list).
 
-### Inputs (5, all defaulted)
+#### Inputs (5, all defaulted)
 
 | Input | Default | Options / limits |
 |---|---|---|
@@ -562,7 +562,7 @@ detail sheet on the Strategies tab. Result screen is its own route (it is a tabl
 | Bars | 1000 | 500 (fast) · 1000 · 2000 (slow) — history depth is the honest limit of the whole exercise |
 | Options | fits-now first **on**, validated-only **on** | plus "cached only" (zero requests) and "include shorts/longs" display filter |
 
-### Core API (JVM-testable, no Android, no network)
+#### Core API (JVM-testable, no Android, no network)
 
 ```kotlin
 data class ScanRequest(
@@ -621,7 +621,7 @@ object ScanEngine {
   separately precisely so they can contradict each other.
 - Cancellable: a coroutine job; leaving the screen cancels it and returning rows are kept.
 
-### Ranking rules (order matters — this is the anti-hype part)
+#### Ranking rules (order matters — this is the anti-hype part)
 
 1. `fitsNow = true` first, then validated samples (`trades ≥ minTrades && expectancyR > 0`), then the rest.
 2. Sort by `expectancyR` **only among rows with ≥ `minTrades`**; `THIN` rows always sit at the end
@@ -635,7 +635,7 @@ object ScanEngine {
    an edge".
 6. Drawdown in R (never a bare %), and expectancy is the primary sort key rather than win rate.
 
-### Request budget (why this is staged, not free)
+#### Request budget (why this is staged, not free)
 
 A cold 40 × 1000-bar sweep is 40 history fetches plus live subscriptions — the largest request
 budget in the app. Rules:
@@ -648,7 +648,7 @@ budget in the app. Rules:
 - on mobile data: **one** confirmation dialog with the symbol count before a cold sweep (max once per session);
 - progress UI `12/40 · EURUSD` with Cancel; rows stream in so stopping early keeps the finished ones.
 
-### Screen sketch (Material 3, dark-first)
+#### Screen sketch (Material 3, dark-first)
 
 - Header: strategy + entry TF + a `Change` chip (reopens the inputs) + the honesty line
   (`40 tested · 37 usable · 9 with ≥20 trades · by luck ≈ 1–2`).
@@ -661,7 +661,7 @@ budget in the app. Rules:
 - Empty/error states: "no symbol has enough history at this timeframe yet", "feed offline — showing
   cached rows only".
 
-### Acceptance criteria (all checkable in `:core:test`, except the review-only #7)
+#### Acceptance criteria (all checkable in `:core:test`, except the review-only #7)
 
 1. Ranking on fixtures: fits-now first, thin samples last; `expectancyR` equals the `Backtester`'s
    mean R for the same series (parity between the two code paths).
