@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kashmoni.radar.app.Radar
 import com.kashmoni.radar.app.ui.theme.DangerRed
+import com.kashmoni.radar.app.ui.theme.OkGreen
 import com.kashmoni.radar.app.ui.theme.SignalTeal
 import com.kashmoni.radar.app.ui.theme.TextMid
 import com.kashmoni.radar.core.alert.Condition
