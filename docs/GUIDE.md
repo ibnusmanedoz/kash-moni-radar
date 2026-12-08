@@ -235,7 +235,7 @@ trade this one strategy — which markets suit it right now, and how has it actu
    trades, win %, expectancy in R, total R, profit factor, maximum drawdown in R.
 3. **History per market** — the table, ranked by measured behaviour first, then by live fit.
 
-Two things in this screen exist purely to stop you fooling yourself:
+Three things in this screen exist purely to stop you fooling yourself:
 
 - **Anti-hype rendering.** Where there is not enough data to compute a profit factor, the cell shows
   `—*` instead of a flattering number.
