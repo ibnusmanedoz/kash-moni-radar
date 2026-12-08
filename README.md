@@ -131,6 +131,8 @@ To build locally you need JDK 17 + the Android SDK (compileSdk 35):
 | `docs/KashMoniRadar-Manual-and-FAQ.pdf` | Both of the above as one printable PDF (27 pages, cover + contents). Also attached to the rolling release. |
 | `docs/money-guide/` | Source Markdown for the money guide (nine parts: reality check, risk maths, small accounts, prop firms, app-to-money mapping, playbooks, FAQ). |
 | `docs/KashMoniRadar-Money-Guide.pdf` | **How to Make Money** — 41 pages on position sizing, expectancy, drawdowns, small-account reality, prop-firm evaluations, routines and anti-patterns. Also attached to the rolling release. |
+| `docs/prop-guide/` | Source Markdown for the prop firm playbook (seven parts: market filters, firm shortlist, pass-rate maths, evaluation protocol, after the payout, FAQ/sources/formulas). |
+| `docs/KashMoniRadar-Prop-Firm-Playbook.pdf` | **The Prop Firm Playbook** — 31 pages: which firms this app can actually trade, the 14-strategy legality map, Monte Carlo pass rates under real firm limits, and the day-by-day evaluation protocol. Also attached to the rolling release. |
 
 Rebuild the PDF after editing either Markdown file:
 
@@ -142,6 +144,11 @@ python3 tools/md_to_pdf.py docs/money-guide/*.md -o docs/KashMoniRadar-Money-Gui
     --title "Kash Moni Radar" --subtitle "How to Make Money" \
     --tagline "Small accounts, prop firms, and the maths in between." \
     --covers "risk maths, small accounts, prop evaluations, playbooks and routines" \
+    --version "1.10.1 (build 14)" --date "December 2026"
+python3 tools/md_to_pdf.py docs/prop-guide/*.md -o docs/KashMoniRadar-Prop-Firm-Playbook.pdf \
+    --title "Kash Moni Radar" --subtitle "The Prop Firm Playbook" \
+    --tagline "Which firms fit the app, and the protocol that passes them." \
+    --covers "firm rules, the strategy legality map, the pass-rate maths and the evaluation protocol" \
     --version "1.10.1 (build 14)" --date "December 2026"
 ```
 
