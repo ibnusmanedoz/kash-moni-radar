@@ -415,9 +415,9 @@ kashmoni-radar/
 | **M3** | Feeds + candles + condition engine | live candles from Binance + Deriv on screen with correct condition tags | ✅ **done** — Binance spot/futures (DNS fallback + OKX), Deriv over one shared socket, metals feed, quote cache so Markets paints instantly |
 | **M4** | Alerts (price + indicator + manual combo) + notifications + service | an alert fires on candle close with the phone locked | ✅ **done** — condition builder (30+ conditions), on-close / intra-candle, alarm-style full-screen ring over the lock screen, quiet hours, re-rings, Telegram copy, BUY/SELL vibration, BTC-flip guard |
 | **M5** | Strategy catalog + backtester + Decide screen | top-3 recommendation with backtest table on live data | ✅ **done** — 14 strategies (long+short), market state, cost-aware backtester, ranker, Decide + Strategies tabs, "use strategy" → prefilled alert |
-| **M6** | Journal + "I took it" + polish + release | signed release + v1.0.0 tag | 🔄 **mostly** — journal logs every fire with its grade and the conditions that were true; rolling release APK on `latest` (v1.5.0). Left: "I took it" journaling and the v1.0.0 tag |
+| **M6** | Journal + "I took it" + polish + release | signed release + v1.0.0 tag | 🔄 **mostly** — journal logs every fire with its grade and the conditions that were true; rolling release APK on `latest` (v1.6.0). Left: "I took it" journaling and the v1.0.0 tag |
 | **S2** | Stage 2 alerts | two-step, multi-timeframe and pattern/momentum alerts that grade themselves | ✅ **done** — two-step rules, confirmations on other timeframes, candle patterns, SuperTrend (flip/direction), volume spikes, news pause window, A/B/C grading on every fire |
-| **S3** | Trade plan, calendar & backup | stop/target/size from your risk %, calendar screen, backup/restore | 🔄 **core + data done and tested** (`TradePlan`, `NewsCalendar` + ForexFactory `NewsFeed`, `Backup`) — screens next |
+| **S3** | Trade plan, calendar & backup | stop/target/size from your risk %, calendar screen, backup/restore | ✅ **done (v1.6.0)** — `TradePlan` + the Trade plan screen (entry/stop/target in R, position size, "don't chase" check, one-tap alert at the entry), News calendar screen (week's events, which alerts pause, live window), Backup & restore screen (alerts + settings JSON, journal CSV). Engines: `TradePlan`, `NewsCalendar` + ForexFactory `NewsFeed`, `Backup` |
 
 ### Signing (decided in M1)
 
@@ -434,8 +434,6 @@ installs straight over the previous one, with no secret material in the repo.
 
 ## 17. Deferred (v1.1+)
 
-- **Trade plan / calendar / backup screens** — the core is written and tested (`TradePlan`,
-  `NewsCalendar` + `NewsFeed` on ForexFactory's JSON, `Backup`); the three screens are stage 3.
 - **MT5 live bridge** (optional desktop helper over WebSocket) for byte-exact candles.
 - Indicator parity harness against real MT5 export (CSV of MT5 indicator values vs ours, diff view).
 - Parabolic SAR and Ichimoku: parity tables first, then as conditions.

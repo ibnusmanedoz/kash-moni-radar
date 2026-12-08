@@ -109,10 +109,21 @@ fun <T> ChoiceChips(options: List<T>, selected: T, label: (T) -> String, onSelec
     }
 }
 
-/** Number input that keeps whatever the user is typing and only reports valid numbers. */
+/** Extra screens that hang off Settings (gear icon) instead of the bottom bar. */
+enum class RadarTool { PLAN, NEWS, BACKUP }
+
+/** Number input that keeps whatever the user is typing and only reports valid numbers.
+ *  [key] re-seeds the text: change it when the screen fills the field in for the user.
+ */
 @Composable
-fun NumberField(label: String, value: Double, onValue: (Double) -> Unit, modifier: Modifier = Modifier) {
-    var text by remember(label) { mutableStateOf(if (value.isNaN()) "" else Condition.fmt(value)) }
+fun NumberField(
+    label: String,
+    value: Double,
+    onValue: (Double) -> Unit,
+    modifier: Modifier = Modifier,
+    key: Any = label,
+) {
+    var text by remember(key) { mutableStateOf(if (value.isNaN()) "" else Condition.fmt(value)) }
     OutlinedTextField(
         value = text,
         onValueChange = { t ->

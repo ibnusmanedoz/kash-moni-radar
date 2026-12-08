@@ -48,9 +48,13 @@ import com.kashmoni.radar.app.notif.Notifications
 import com.kashmoni.radar.app.service.RadarService
 import com.kashmoni.radar.app.ui.AlertBuilderScreen
 import com.kashmoni.radar.app.ui.AlertsScreen
+import com.kashmoni.radar.app.ui.BackupScreen
 import com.kashmoni.radar.app.ui.DecideScreen
 import com.kashmoni.radar.app.ui.JournalScreen
 import com.kashmoni.radar.app.ui.MarketsScreen
+import com.kashmoni.radar.app.ui.NewsScreen
+import com.kashmoni.radar.app.ui.PlanScreen
+import com.kashmoni.radar.app.ui.RadarTool
 import com.kashmoni.radar.app.ui.SettingsScreen
 import com.kashmoni.radar.app.ui.StrategiesScreen
 import com.kashmoni.radar.app.ui.newAlert
@@ -85,6 +89,7 @@ fun RadarApp() {
     var tab by rememberSaveable { mutableStateOf(Tab.Markets) }
     var editing by remember { mutableStateOf<AlertRule?>(null) }
     var settings by rememberSaveable { mutableStateOf(false) }
+    var tool by rememberSaveable { mutableStateOf<RadarTool?>(null) }
 
     val notifPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     val askNotifications = {
@@ -111,7 +116,28 @@ fun RadarApp() {
         BackHandler { settings = false }
         Scaffold { padding ->
             Box(Modifier.fillMaxSize().padding(padding)) {
-                SettingsScreen(onBack = { settings = false }, onAskNotifications = askNotifications)
+                SettingsScreen(
+                    onBack = { settings = false },
+                    onAskNotifications = askNotifications,
+                    onOpenTool = { tool = it },
+                )
+            }
+        }
+        return
+    }
+    val openTool = tool
+    if (openTool != null) {
+        BackHandler { tool = null }
+        Scaffold { padding ->
+            Box(Modifier.fillMaxSize().padding(padding)) {
+                when (openTool) {
+                    RadarTool.PLAN -> PlanScreen(
+                        onBack = { tool = null },
+                        onSetAlert = { tool = null; editing = it },
+                    )
+                    RadarTool.NEWS -> NewsScreen(onBack = { tool = null })
+                    RadarTool.BACKUP -> BackupScreen(onBack = { tool = null })
+                }
             }
         }
         return
