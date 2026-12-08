@@ -138,6 +138,7 @@ private fun alertFor(s: StrategyDef, d: Direction, symbol: String) = AlertRule(
     match = Match.ALL,
     trigger = Trigger.ON_CLOSE,
     cooldownMin = s.trendTf.minutes,
+    direction = if (d == Direction.LONG) com.kashmoni.radar.core.alert.AlertDirection.BUY else com.kashmoni.radar.core.alert.AlertDirection.SELL,
     createdAt = System.currentTimeMillis() / 1000,
 )
 

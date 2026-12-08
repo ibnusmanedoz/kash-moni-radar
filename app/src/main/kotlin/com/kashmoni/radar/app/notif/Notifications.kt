@@ -14,6 +14,9 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.kashmoni.radar.app.MainActivity
 import com.kashmoni.radar.app.R
+import com.kashmoni.radar.app.alarm.AlarmActivity
+import com.kashmoni.radar.app.alarm.AlarmPlayer
+import com.kashmoni.radar.app.alarm.StopAlarmReceiver
 import com.kashmoni.radar.core.alert.AlertRule
 import com.kashmoni.radar.core.alert.Condition
 import com.kashmoni.radar.core.alert.FireEvent
@@ -23,6 +26,8 @@ object Notifications {
 
     /** Fired alerts: heads-up, sound, vibration. */
     const val CHANNEL_ALERTS = "radar.alerts"
+    /** Alarm-style alerts: full screen; the sound comes from AlarmPlayer, so the channel itself is silent. */
+    const val CHANNEL_ALARM = "radar.alarm"
     /** The quiet "watching N alerts" notification of the background service. */
     const val CHANNEL_SERVICE = "radar.service"
     const val SERVICE_NOTIFICATION_ID = 1
@@ -36,6 +41,14 @@ object Notifications {
                 enableVibration(true)
                 vibrationPattern = longArrayOf(0, 300, 150, 300)
                 enableLights(true)
+            },
+        )
+        nm.createNotificationChannel(
+            NotificationChannel(CHANNEL_ALARM, "Alarms", NotificationManager.IMPORTANCE_HIGH).apply {
+                description = "Alerts that ring like an alarm until you stop them"
+                setSound(null, null)
+                enableVibration(false)     // AlarmPlayer vibrates with a buy/sell pattern
+                setBypassDnd(true)
             },
         )
         nm.createNotificationChannel(
@@ -57,24 +70,67 @@ object Notifications {
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
     )
 
-    @SuppressLint("MissingPermission")
-    fun alertFired(context: Context, rule: AlertRule, event: FireEvent) {
-        if (!canNotify(context)) return
+    fun title(rule: AlertRule, event: FireEvent): String {
         val tf = Timeframe.of(event.timeframeMin).label
-        val title = "${event.symbol} $tf · ${rule.name}"
-        val body = "@ ${Condition.fmt(event.price)} — " + event.details.joinToString(" · ")
-        val n = NotificationCompat.Builder(context, CHANNEL_ALERTS)
+        return "${rule.direction.prefix} ${event.symbol} $tf · ${rule.name}"
+    }
+
+    fun body(event: FireEvent): String = "@ ${Condition.fmt(event.price)} — " + event.details.joinToString(" · ")
+
+    /** True when the phone allows full-screen alarms (Android 14+ asks the user). */
+    fun canFullScreen(context: Context): Boolean =
+        Build.VERSION.SDK_INT < 34 || context.getSystemService(NotificationManager::class.java).canUseFullScreenIntent()
+
+    /**
+     * Shows a fired alert. Alarm alerts (outside quiet hours) ring through [AlarmPlayer] and open the
+     * full-screen [AlarmActivity]; others are a normal heads-up notification.
+     */
+    @SuppressLint("MissingPermission")
+    fun alertFired(context: Context, rule: AlertRule, event: FireEvent, alarm: Boolean, ringSeconds: Int): Int {
+        val nid = event.id.hashCode()
+        if (!canNotify(context)) {
+            if (alarm) AlarmPlayer.ring(context, rule.direction, ringSeconds)
+            return nid
+        }
+        val title = title(rule, event)
+        val body = body(event)
+        val b = NotificationCompat.Builder(context, if (alarm) CHANNEL_ALARM else CHANNEL_ALERTS)
             .setSmallIcon(R.drawable.ic_stat_radar)
             .setContentTitle(title)
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setCategory(NotificationCompat.CATEGORY_ALARM)
-            .setDefaults(NotificationCompat.DEFAULT_SOUND or NotificationCompat.DEFAULT_VIBRATE)
+            .setPriority(NotificationCompat.PRIORITY_MAX)
+            .setCategory(if (alarm) NotificationCompat.CATEGORY_ALARM else NotificationCompat.CATEGORY_REMINDER)
             .setAutoCancel(true)
             .setContentIntent(openApp(context))
-            .build()
-        NotificationManagerCompat.from(context).notify(event.id.hashCode(), n)
+        if (alarm) {
+            val full = PendingIntent.getActivity(
+                context,
+                nid,
+                Intent(context, AlarmActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                    .putExtra(AlarmActivity.EXTRA_TITLE, title)
+                    .putExtra(AlarmActivity.EXTRA_BODY, body)
+                    .putExtra(StopAlarmReceiver.EXTRA_NOTIFICATION_ID, nid),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+            val stop = PendingIntent.getBroadcast(
+                context,
+                nid,
+                Intent(context, StopAlarmReceiver::class.java).putExtra(StopAlarmReceiver.EXTRA_NOTIFICATION_ID, nid),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+            b.setFullScreenIntent(full, true)
+                .setContentIntent(full)
+                .addAction(0, "STOP", stop)
+                .setDeleteIntent(stop)
+                .setOngoing(true)
+            AlarmPlayer.ring(context, rule.direction, ringSeconds)
+        } else {
+            b.setDefaults(NotificationCompat.DEFAULT_SOUND or NotificationCompat.DEFAULT_VIBRATE)
+        }
+        NotificationManagerCompat.from(context).notify(nid, b.build())
+        return nid
     }
 
     fun serviceNotification(context: Context, text: String) =

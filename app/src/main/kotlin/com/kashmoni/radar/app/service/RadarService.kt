@@ -69,6 +69,7 @@ class RadarService : Service() {
                     } catch (e: Exception) {
                         // A bad tick must never kill monitoring; the status card shows the error.
                     }
+                    Radar.maybeReRing(this@RadarService, System.currentTimeMillis() / 1000)
                     Notifications.updateService(this@RadarService, statusText())
                     delay(TICK_MS)
                 }

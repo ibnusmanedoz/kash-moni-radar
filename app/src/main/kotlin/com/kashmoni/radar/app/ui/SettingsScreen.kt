@@ -24,6 +24,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -37,6 +38,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -139,6 +141,9 @@ fun SettingsScreen(onBack: () -> Unit, onAskNotifications: () -> Unit) {
                 )
             }
 
+            AlarmSection()
+            TelegramSection()
+
             SectionCard(title = "Data feeds") {
                 Hint("Tests every price source from this phone. If a market shows no data, run this and see which source fails.")
                 OutlinedButton(
@@ -168,7 +173,7 @@ fun SettingsScreen(onBack: () -> Unit, onAskNotifications: () -> Unit) {
             SectionCard(title = "About") {
                 KV("Version", appVersion(context))
                 Hint(
-                    "Alerts only — Radar never trades and never asks for keys. Prices: Binance/Bybit (crypto), " +
+                    "Alerts only — Radar never trades and never asks for keys. Prices: Binance, Bybit and OKX (crypto), " +
                         "Deriv (forex, gold, silver, synthetics). Indicators use MT5's formulas and defaults. " +
                         "Theme follows your phone's light/dark setting.",
                 )
@@ -183,5 +188,105 @@ private fun SetupRow(label: String, ok: Boolean, action: String, onClick: () -> 
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text((if (ok) "✓ " else "• ") + label, color = if (ok) OkGreen else androidx.compose.material3.MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f), fontSize = 14.sp)
         if (!ok) Button(onClick = onClick) { Text(action) }
+    }
+}
+
+@Composable
+private fun AlarmSection() {
+    val context = LocalContext.current
+    val st by Radar.settings.settings.collectAsState()
+    var tick by remember { mutableIntStateOf(0) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(4_000)
+            tick++
+        }
+    }
+    val fullScreenOk = remember(tick) { Notifications.canFullScreen(context) }
+    SectionCard(title = "Alarms", accent = if (fullScreenOk) OkGreen else WarnAmber) {
+        Hint("Alerts with “Ring like an alarm” on ring on the alarm volume, show full screen over the lock screen, and buzz two short for BUY, one long for SELL.")
+        if (!fullScreenOk) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("• Full-screen alarms are blocked on this phone", fontSize = 14.sp, modifier = Modifier.weight(1f))
+                Button(onClick = {
+                    if (android.os.Build.VERSION.SDK_INT >= 34) {
+                        try {
+                            context.startActivity(
+                                Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.parse("package:${context.packageName}")),
+                            )
+                        } catch (e: Exception) {
+                            context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
+                        }
+                    }
+                }) { Text("Allow") }
+            }
+        }
+        Text("Ring again if not stopped", fontSize = 12.sp, color = TextMid)
+        ChoiceChips(listOf(0, 2, 5, 10), st.reRingMinutes, { if (it == 0) "Never" else "every $it min" }) { v ->
+            Radar.settings.update { it.copy(reRingMinutes = v) }
+        }
+        Text("Each ring lasts", fontSize = 12.sp, color = TextMid)
+        ChoiceChips(listOf(30, 60, 120), st.ringSeconds, { "$it s" }) { v ->
+            Radar.settings.update { it.copy(ringSeconds = v) }
+        }
+        Text("Quiet hours (alarms become silent notifications)", fontSize = 12.sp, color = TextMid)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            IntField("From hour (0–23)", st.quietFromHour, { v -> Radar.settings.update { it.copy(quietFromHour = v.coerceIn(0, 23)) } }, Modifier.weight(1f), min = 0)
+            IntField("To hour (0–23)", st.quietToHour, { v -> Radar.settings.update { it.copy(quietToHour = v.coerceIn(0, 23)) } }, Modifier.weight(1f), min = 0)
+        }
+        Hint(if (st.quietFromHour == st.quietToHour) "Off (from = to)." else "Quiet from ${st.quietFromHour}:00 to ${st.quietToHour}:00.")
+        OutlinedButton(onClick = {
+            val rule = com.kashmoni.radar.core.alert.AlertRule(
+                id = "test", name = "Test alarm", symbol = "XAUUSD", timeframeMin = 15, conditions = emptyList(),
+                direction = com.kashmoni.radar.core.alert.AlertDirection.BUY,
+            )
+            val ev = com.kashmoni.radar.core.alert.FireEvent(
+                id = "test-" + System.currentTimeMillis(), alertId = "test", alertName = "Test alarm", symbol = "XAUUSD",
+                timeframeMin = 15, barTime = 0, firedAt = System.currentTimeMillis() / 1000, price = 0.0,
+                details = listOf("This is what an alert looks and sounds like"),
+                direction = com.kashmoni.radar.core.alert.AlertDirection.BUY,
+            )
+            Notifications.alertFired(context, rule, ev, alarm = true, ringSeconds = 10)
+        }) { Text("Test alarm (10 s)") }
+    }
+}
+
+@Composable
+private fun TelegramSection() {
+    val scope = rememberCoroutineScope()
+    val st by Radar.settings.settings.collectAsState()
+    var token by remember { mutableStateOf(st.telegramToken) }
+    var chat by remember { mutableStateOf(st.telegramChatId) }
+    var result by remember { mutableStateOf<String?>(null) }
+    SectionCard(title = "Telegram copy", accent = if (st.telegramOn) OkGreen else Color.Unspecified) {
+        Hint(
+            "Optional: get every alert on Telegram too. 1) In Telegram, message @BotFather → /newbot and copy the token. " +
+                "2) Send any message to your new bot. 3) Open api.telegram.org/bot<token>/getUpdates in a browser and copy the chat \"id\".",
+        )
+        OutlinedTextField(
+            value = token,
+            onValueChange = { token = it.trim(); Radar.settings.update { s -> s.copy(telegramToken = token) } },
+            label = { Text("Bot token") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        OutlinedTextField(
+            value = chat,
+            onValueChange = { chat = it.trim(); Radar.settings.update { s -> s.copy(telegramChatId = chat) } },
+            label = { Text("Chat id") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        OutlinedButton(
+            onClick = {
+                result = "Sending…"
+                scope.launch {
+                    val ok = Radar.sendTelegram("✅ Kash Moni Radar is connected. Alerts will be copied here.")
+                    result = if (ok) "Sent — check Telegram." else "Failed: ${Radar.lastTelegramError}"
+                }
+            },
+            enabled = st.telegramOn,
+        ) { Text("Send a test message") }
+        result?.let { Text(it, fontSize = 12.sp, color = if (it.startsWith("Failed")) WarnAmber else TextMid) }
     }
 }

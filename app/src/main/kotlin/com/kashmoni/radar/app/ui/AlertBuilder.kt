@@ -52,6 +52,7 @@ import com.kashmoni.radar.app.ui.theme.RadarGold
 import com.kashmoni.radar.app.ui.theme.SignalTeal
 import com.kashmoni.radar.app.ui.theme.TextMid
 import com.kashmoni.radar.app.ui.theme.WarnAmber
+import com.kashmoni.radar.core.alert.AlertDirection
 import com.kashmoni.radar.core.alert.AlertEvaluator
 import com.kashmoni.radar.core.alert.AlertRule
 import com.kashmoni.radar.core.alert.Band
@@ -216,6 +217,16 @@ fun AlertBuilderScreen(initial: AlertRule, onClose: () -> Unit) {
             }
 
             SectionCard(title = "When to fire", accent = MaterialTheme.colorScheme.secondary) {
+                Text("Direction", fontSize = 12.sp, color = TextMid)
+                ChoiceChips(AlertDirection.entries, rule.direction, { it.label }) { rule = rule.copy(direction = it) }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Ring like an alarm")
+                        Hint(if (rule.ring) "Full screen, alarm sound until you press STOP." else "A normal notification.")
+                    }
+                    Switch(checked = rule.ring, onCheckedChange = { rule = rule.copy(ring = it) })
+                }
+                Text("Check", fontSize = 12.sp, color = TextMid)
                 ChoiceChips(Trigger.entries, rule.trigger, { it.label }) { rule = rule.copy(trigger = it) }
                 Hint(
                     if (rule.trigger == Trigger.ON_CLOSE) "Checked on the bar that just closed — like MT5's “new bar”. No repaint."
