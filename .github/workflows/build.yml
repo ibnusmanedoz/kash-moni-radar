@@ -93,6 +93,9 @@ jobs:
           if [ -f docs/KashMoniRadar-Manual-and-FAQ.pdf ]; then
             cp docs/KashMoniRadar-Manual-and-FAQ.pdf dist/
           fi
+          if [ -f docs/KashMoniRadar-Money-Guide.pdf ]; then
+            cp docs/KashMoniRadar-Money-Guide.pdf dist/
+          fi
           ls -l dist
 
       - name: Upload APK artifact
@@ -115,8 +118,12 @@ jobs:
           if [ -f dist/KashMoniRadar-Manual-and-FAQ.pdf ]; then
             gh release upload latest dist/KashMoniRadar-Manual-and-FAQ.pdf --clobber
           fi
+          if [ -f dist/KashMoniRadar-Money-Guide.pdf ]; then
+            gh release upload latest dist/KashMoniRadar-Money-Guide.pdf --clobber
+          fi
           gh release edit latest --notes "Build #${GITHUB_RUN_NUMBER} from ${GITHUB_SHA:0:7}.
 
           Download **KashMoniRadar.apk** below and open it on the phone (allow installing from this source the first time).
           **KashMoniRadar-Manual-and-FAQ.pdf** is the user guide and FAQ for this build.
+          **KashMoniRadar-Money-Guide.pdf** is the money guide: small accounts, prop firms, risk maths and playbooks.
           Each build is signed with the same key, so it installs straight over the previous one."

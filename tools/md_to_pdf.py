@@ -466,6 +466,7 @@ def main() -> int:
     ap.add_argument("--version", default="")
     ap.add_argument("--date", default="")
     ap.add_argument("--tagline", default="Know the setup before the move.")
+    ap.add_argument("--covers", default="every screen and tool in the shipped app, plus the FAQ")
     args = ap.parse_args()
 
     texts = [open(f, encoding="utf-8").read() for f in args.files]
@@ -477,7 +478,7 @@ def main() -> int:
             ("Version", args.version or "—"),
             ("Build date", args.date or _dt.date.today().isoformat()),
             ("Platform", "Android · alerts only"),
-            ("Covers", "every screen and tool in the shipped app, plus the FAQ"),
+            ("Covers", args.covers),
         ],
     }
 

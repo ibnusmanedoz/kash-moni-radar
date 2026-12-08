@@ -128,13 +128,20 @@ To build locally you need JDK 17 + the Android SDK (compileSdk 35):
 |---|---|
 | `docs/GUIDE.md` | The user guide — every screen, alert type, tool and limit, written to match the shipped code. |
 | `docs/FAQ.md` | 100+ questions grouped by task: install, permissions/battery, feeds, strategies, alerts, scan, watches, plan/news/backup, honesty, plus a troubleshooting table. |
-| `docs/KashMoniRadar-Manual-and-FAQ.pdf` | Both of the above as one printable PDF (25 pages, cover + clickable contents). Also attached to the rolling release. |
+| `docs/KashMoniRadar-Manual-and-FAQ.pdf` | Both of the above as one printable PDF (27 pages, cover + contents). Also attached to the rolling release. |
+| `docs/money-guide/` | Source Markdown for the money guide (nine parts: reality check, risk maths, small accounts, prop firms, app-to-money mapping, playbooks, FAQ). |
+| `docs/KashMoniRadar-Money-Guide.pdf` | **How to Make Money** — 41 pages on position sizing, expectancy, drawdowns, small-account reality, prop-firm evaluations, routines and anti-patterns. Also attached to the rolling release. |
 
 Rebuild the PDF after editing either Markdown file:
 
 ```bash
 pip install fpdf2
 python3 tools/md_to_pdf.py docs/GUIDE.md docs/FAQ.md -o docs/KashMoniRadar-Manual-and-FAQ.pdf \
+    --version "1.10.1 (build 14)" --date "December 2026"
+python3 tools/md_to_pdf.py docs/money-guide/*.md -o docs/KashMoniRadar-Money-Guide.pdf \
+    --title "Kash Moni Radar" --subtitle "How to Make Money" \
+    --tagline "Small accounts, prop firms, and the maths in between." \
+    --covers "risk maths, small accounts, prop evaluations, playbooks and routines" \
     --version "1.10.1 (build 14)" --date "December 2026"
 ```
 
