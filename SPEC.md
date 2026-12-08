@@ -39,6 +39,9 @@ It does three jobs, in this order of importance:
 - ❌ **No auto-trading, no order execution, no API keys, no account linking, no balances.**
 - ❌ No copy-trading, no signals marketplace, no social features.
 - ❌ No exchange authentication of any kind. All data is **public market data only**.
+- ❌ No "AI will do it for you" — the app ranks, times and explains; the decision stays with you.
+- ❌ No walk-forward/out-of-sample research pipeline (§17) — the app validates a rule set, it does not
+  invent one.
 
 ## 3. Design principles
 
@@ -125,12 +128,27 @@ Warm-up: an indicator is only reported once it has `period + buffer` candles. Th
 Computed on every candle close for each watched symbol × timeframe:
 
 ```
-trend      : trending_up | ranging | trending_down       (ADX 14 + EMA 20/50 slope & order)
+trend      : trending_up | ranging | trending_down | trend_unknown   (ADX 14 + EMA 20/50 order)
+             strength: strong_trend (ADX ≥25) | weak_trend (20–25)
+             maturity: early_trend (ADX still rising) | mature_trend (ADX rolling over)
 volatility : quiet | normal | wild                        (ATR14 vs SMA(ATR,50): <0.7 / 0.7-1.5 / >1.5)
-session    : asian | london | ny | late                   (UTC: 00-08 / 08-13 / 13-21 / 21-24)
+             compression = quiet ATR *and* a 20-bar span inside 3×ATR (the pre-breakout squeeze)
+             erratic     = ATR14 > 2× its average — treat readings with suspicion
+session    : asian | london | ny | late                   (exchange clocks, DST-aware — see below)
 htf_bias   : htf_up | htf_neutral | htf_down              (4× the selected timeframe, EMA20/50)
 btc_filter : btc_up | btc_flat | btc_down                 (crypto only, BTC 4h)
 ```
+
+**Sessions follow the exchanges, not a fixed UTC clock.** London opens 08:00 Europe/London and New York
+runs 08:00–17:00 America/New_York, so in winter that is London 08–13 UTC / NY 13–22 UTC and in summer
+London 07–12 UTC / NY 12–21 UTC. Tokyo has no DST: Asian = 00:00–07:00 UTC all year. (Fixed UTC bands
+were used until v1.7.0; they mislabelled the session by an hour for about half the year, which silently
+moved the London-breakout and NY-continuation strategies.)
+
+**`trend_unknown` is a real value, not a synonym for `ranging`.** When ADX or the EMAs cannot be computed
+the app says so instead of defaulting to "ranging" — three strategies *like* ranging, so the old default
+was quietly offering range trades on data that could not be read. A state also records which inputs were
+missing, so the UI can say "ADX missing — read with care" rather than showing a confident tag.
 
 **Condition tag** = the tuple above, e.g.
 `trending_up · normal · london · htf_up · btc_up`
@@ -204,14 +222,24 @@ Pipeline:
      likes    = hits / max(1, likes.count)                 weight .30
      avoids   = 1 − (hits / max(1, avoids.count))          weight .25
      backtest = normalised edge on THIS symbol             weight .35   // needs internet
-     tfMatch  = 1.0 if TF pair allowed, else 0.4           weight .10   -> wait: keep 4 weights
+     tfMatch  = 1.0 if TF pair allowed, else 0.4           weight .10
+   (Five parts, summed to 1.20 and divided by the weight *available* — so a missing backtest
+    redistributes instead of dragging the score down. There is no "4 weights" mode.)
 5. soft guards subtract (BTC-down spot longs −0.25; session guard → hide)
-6. rank, take top 3
+6. rank, then apply the evidence gate below, then take the top 3
 ```
 
+**Evidence gate (v1.7.0).** Rank order is not a recommendation: a thin sample can top the list by luck.
+A setup is offered as a recommendation only when its per-symbol backtest has **≥ 20 trades** *and*
+**positive expectancy after costs**. Anything else is listed under "Ranked but not recommended" with its
+reason (thin / not positive after costs / no backtest), and the screen says plainly that nothing clears
+both bars. Expect the Decide screen to go quiet on most symbols — that is the correct behaviour for an
+alerts tool.
+
 **Backtest block** (this is the part that needs the internet):
-- Fetch up to **1500 recent candles** for the strategy's entry + trend TFs (cached, so repeated
-  scans are cheap).
+- Fetch up to **1000 recent closed candles** for the strategy's entry timeframe and **300** for its
+  trend timeframe (cached, so repeated scans are cheap). Those are the app's history limits, not a
+  tuning choice — see §17 for what that rules out.
 - Replay the strategy bar-by-bar through the same `core/` engine that the live alert uses —
   *identical code path*, so a backtest win is a real win.
 - Metrics: trades, wins %, profit factor, expectancy in R, max DD, average MFE/MAE.
@@ -256,7 +284,8 @@ EMA(p)                close crosses_above/below ema | ema_fast crosses_above/bel
 VWAP                  close crosses_above/below vwap
 Level                 price crosses_above/below <value> | touches | distance ≤ x·ATR
 Pattern               engulfing | pin | inside_bar | 3-candle FVG (size ≥ 0.25 ATR)
-Session/Regime        session is london | regime is trending_up | volatility is wild  (usable as filters)
+Session/Regime        session is london | trend is up | down | ranging | unknown | volatility quiet/normal/wild
+                      squeeze (compression) | new N-bar high/low + Supertrend flip + ADX (trend shift)
 ```
 
 - Every numeric parameter is editable with an **`MT5` chip** that resets it to the MT5 default.
@@ -439,6 +468,14 @@ installs straight over the previous one, with no secret material in the repo.
 - Parabolic SAR and Ichimoku: parity tables first, then as conditions.
 - Cloud backup of alerts/journal, multi-device sync.
 - Watch list auto-scans → "notify me when ANY symbol has a top-fit strategy".
+- **One strategy × many markets** (the inverse of the Decide screen): pick a strategy and see which
+  symbols suit it right now. Needs a scan loop over the watch list with the same evidence gate per
+  symbol, and a result table — deliberately not built yet.
+- **Walk-forward / out-of-sample validation.** With ~1000 bars per request the app can validate a rule
+  set, but it cannot honestly split it into a training and a hold-out period (let alone several folds),
+  and it has no years of history to do it with. Cheaper 80%: bucket the existing backtest trades by the
+  market state at entry, so at least the per-regime picture comes from one honest sample. Building real
+  walk-forward would turn an alerts app into a research platform — deferred on purpose.
 
 ## 18. Decisions taken (recap)
 

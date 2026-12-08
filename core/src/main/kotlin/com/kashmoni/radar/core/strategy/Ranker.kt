@@ -13,7 +13,31 @@ data class Candidate(
     val whyNot: List<String>,
     val backtest: Backtester.Result?,
     val state: MarketState,
-)
+    /** How much evidence stands behind the backtest — see [Evidence]. */
+    val evidence: Evidence = Evidence.UNKNOWN,
+) {
+    /** Only VALIDATED setups are offered as recommendations (SPEC §8). */
+    val recommended: Boolean get() = evidence == Evidence.VALIDATED
+}
+
+/**
+ * Whether the per-symbol backtest is strong enough to recommend the setup at all (SPEC §8). Ranking
+ * alone is not a recommendation: a strategy can top a small sample by luck, so it has to clear a
+ * trade-count and a positive-expectancy bar before the app puts it in front of you.
+ */
+enum class Evidence(val label: String) {
+    /** ≥ [Ranker.MIN_TRADES] trades and positive expectancy after costs. */
+    VALIDATED("validated"),
+
+    /** Too few trades to say anything. */
+    THIN("too few trades"),
+
+    /** Enough trades, but the edge is not positive after costs. */
+    NEGATIVE("negative expectancy"),
+
+    /** No backtest available (offline / no data). */
+    UNKNOWN("no backtest"),
+}
 
 /**
  * SPEC §8 ranking. Weights (normalised over the parts that are available):
@@ -23,6 +47,9 @@ data class Candidate(
 object Ranker {
 
     const val NO_EDGE_BELOW = 45
+
+    /** Trades needed on this symbol before a setup may be recommended at all (SPEC §8). */
+    const val MIN_TRADES = 20
 
     private const val W_MARKET = 0.20
     private const val W_LIKES = 0.30
@@ -89,6 +116,22 @@ object Ranker {
         else if (backtest.trades == 0) whyNot += "no trades in the test"
         else if (backtest.expectancyR <= 0) whyNot += "expectancy %.2fR on this symbol".format(backtest.expectancyR)
 
+        // Ranking is not a recommendation: a thin or negative sample must not become advice (SPEC §8).
+        val evidence = when {
+            backtest == null -> Evidence.UNKNOWN
+            backtest.trades < MIN_TRADES -> Evidence.THIN
+            backtest.expectancyR <= 0 -> Evidence.NEGATIVE
+            else -> Evidence.VALIDATED
+        }
+        when (evidence) {
+            Evidence.THIN -> whyNot += "only ${backtest!!.trades} trades — needs $MIN_TRADES+ to recommend"
+            Evidence.NEGATIVE -> whyNot += "not positive after costs — not recommended"
+            Evidence.UNKNOWN -> if (whyNot.none { it.startsWith("no backtest") }) whyNot += "no evidence — not recommended"
+            Evidence.VALIDATED -> Unit
+        }
+        if (state.trend == TrendTag.UNKNOWN) whyNot += "trend can't be read — data problem"
+        if (!state.reliable) whyNot += "incomplete data (${state.missing.joinToString(", ")})"
+
         val whyNow = likeHits.map { pretty(it) }.toMutableList()
         if (backtest != null && backtest.trades >= 5 && backtest.expectancyR > 0) {
             whyNow += "+%.2fR per trade in test (after costs)".format(backtest.expectancyR)
@@ -104,6 +147,7 @@ object Ranker {
             whyNot = whyNot,
             backtest = backtest,
             state = state,
+            evidence = evidence,
         )
     }
 
@@ -113,6 +157,17 @@ object Ranker {
     fun pretty(tag: String): String = when (tag) {
         "trending_up" -> "trending up"
         "trending_down" -> "trending down"
+        "trend_unknown" -> "trend unreadable"
+        "ranging" -> "no trend"
+        "strong_trend" -> "strong trend"
+        "weak_trend" -> "weak trend"
+        "early_trend" -> "early trend"
+        "mature_trend" -> "mature trend"
+        "compression" -> "squeeze (pre-breakout)"
+        "erratic" -> "erratic volatility"
+        "quiet" -> "quiet volatility"
+        "normal" -> "normal volatility"
+        "wild" -> "wild volatility"
         "htf_up" -> "higher TF up"
         "htf_down" -> "higher TF down"
         "htf_neutral" -> "higher TF flat"

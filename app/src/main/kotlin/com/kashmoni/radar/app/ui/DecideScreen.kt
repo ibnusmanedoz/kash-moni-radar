@@ -58,12 +58,14 @@ import com.kashmoni.radar.core.strategy.Backtester
 import com.kashmoni.radar.core.strategy.BiasTag
 import com.kashmoni.radar.core.strategy.Candidate
 import com.kashmoni.radar.core.strategy.Direction
+import com.kashmoni.radar.core.strategy.Evidence
 import com.kashmoni.radar.core.strategy.MarketReader
 import com.kashmoni.radar.core.strategy.MarketState
 import com.kashmoni.radar.core.strategy.Ranker
 import com.kashmoni.radar.core.strategy.Strategies
 import com.kashmoni.radar.core.strategy.StrategyDef
 import com.kashmoni.radar.core.strategy.TrendTag
+import com.kashmoni.radar.core.strategy.TrendStrength
 import com.kashmoni.radar.core.strategy.VolTag
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -211,24 +213,32 @@ fun DecideScreen(onSetAlert: (AlertRule) -> Unit) {
             }
             is DecideState.Done -> {
                 st.header?.let { ConditionHeader(it, st.headerTf) }
-                val best = st.ranked.firstOrNull()
-                if (best == null || best.score < Ranker.NO_EDGE_BELOW) {
-                    SectionCard(title = "No edge now", accent = WarnAmber) {
-                        Text("No strategy fits ${st.instrument.symbol} well right now — consider waiting.", fontSize = 14.sp)
-                        Hint("The full ranking is below if you want to look anyway.")
+                // Only setups that fit AND have evidence behind them are offered as recommendations (SPEC §8).
+                val recommendations = st.ranked.filter { it.recommended && it.score >= Ranker.NO_EDGE_BELOW }
+                val heldBack = st.ranked.filterNot { it in recommendations }
+                if (recommendations.isEmpty()) {
+                    SectionCard(title = "Nothing to recommend now", accent = WarnAmber) {
+                        Text(
+                            "No setup on ${st.instrument.symbol} clears both the fit bar and the evidence bar right now — waiting is a position.",
+                            fontSize = 14.sp,
+                        )
+                        st.ranked.firstOrNull()?.let { top ->
+                            Hint("Best fit was ${top.strategy.name} (${top.score}) but it was held back: ${top.evidence.label}.")
+                        }
                     }
                 }
-                st.ranked.take(3).forEachIndexed { i, c ->
+                recommendations.take(3).forEachIndexed { i, c ->
                     StrategyCard(rank = i + 1, c = c, onSetAlert = { onSetAlert(alertFromStrategy(c, st.instrument.symbol)) })
                 }
-                if (st.ranked.size > 3) {
+                if (heldBack.isNotEmpty()) {
                     TextButton(onClick = { showAll = !showAll }) {
-                        Text(if (showAll) "Hide the full ranking" else "Show all ${st.ranked.size} ranked setups")
+                        Text(if (showAll) "Hide the ${heldBack.size} setups not recommended" else "Show ${heldBack.size} more setups (not recommended)")
                     }
                     if (showAll) {
-                        SectionCard(title = "Full ranking", accent = TextMid) {
-                            st.ranked.drop(3).forEachIndexed { i, c ->
-                                RankRow(i + 4, c) { onSetAlert(alertFromStrategy(c, st.instrument.symbol)) }
+                        SectionCard(title = "Ranked but not recommended", accent = TextMid) {
+                            Hint("These match the conditions but don't have the evidence behind them — ranking alone isn't advice.")
+                            heldBack.forEachIndexed { i, c ->
+                                RankRow(i + recommendations.size + 1, c) { onSetAlert(alertFromStrategy(c, st.instrument.symbol)) }
                                 HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
                             }
                         }
@@ -257,7 +267,17 @@ fun DecideScreen(onSetAlert: (AlertRule) -> Unit) {
 private fun ConditionHeader(m: MarketState, tf: Timeframe) {
     SectionCard(title = "Market now · ${tf.label}", accent = RadarGold) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Pill(m.trend.label, when (m.trend) { TrendTag.UP -> OkGreen; TrendTag.DOWN -> DangerRed; TrendTag.RANGE -> WarnAmber })
+            Pill(m.trend.label, when (m.trend) {
+                TrendTag.UP -> OkGreen
+                TrendTag.DOWN -> DangerRed
+                TrendTag.RANGE -> WarnAmber
+                TrendTag.UNKNOWN -> TextMid
+            })
+            if (m.strength != TrendStrength.NONE) {
+                Pill("${m.strength.label} · ${m.age.label.lowercase()} · ${m.ageBars} bars", if (m.strength == TrendStrength.STRONG) OkGreen else WarnAmber)
+            }
+            if (m.compression) Pill("Squeeze — breakout watch", RadarGold)
+            if (m.erratic) Pill("Erratic — extra care", DangerRed)
             Pill(m.volatility.label, when (m.volatility) { VolTag.WILD -> DangerRed; VolTag.QUIET -> TextMid; VolTag.NORMAL -> SignalTeal })
             Pill("${m.session.label} session", SignalTeal)
             m.htf?.let { Pill("Higher TF ${it.label}", biasColor(it)) }
@@ -265,6 +285,7 @@ private fun ConditionHeader(m: MarketState, tf: Timeframe) {
         }
         Hint(
             "ADX ${fmtOrDash(m.adx, 1)} · volatility ${fmtOrDash(m.atrRatio, 2)}× normal. " +
+                (if (m.reliable) "" else "Missing: ${m.missing.joinToString(", ")} — read this state with care. ") +
                 "Each strategy is judged on its own entry timeframe.",
         )
     }
@@ -304,6 +325,16 @@ private fun StrategyCard(rank: Int, c: Candidate, onSetAlert: () -> Unit) {
             }
         }
         Pill(c.direction.label.uppercase(), if (c.direction == Direction.LONG) OkGreen else DangerRed)
+        val trades = c.backtest?.trades ?: 0
+        Pill(
+            when (c.evidence) {
+                Evidence.VALIDATED -> "Evidence: validated · $trades trades"
+                Evidence.THIN -> "Evidence: thin · $trades trades (needs ${Ranker.MIN_TRADES})"
+                Evidence.NEGATIVE -> "Evidence: not positive after costs"
+                Evidence.UNKNOWN -> "Evidence: none — no backtest"
+            },
+            if (c.evidence == Evidence.VALIDATED) OkGreen else WarnAmber,
+        )
         Text(s.summary, fontSize = 13.sp, lineHeight = 18.sp)
         if (c.whyNow.isNotEmpty()) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {

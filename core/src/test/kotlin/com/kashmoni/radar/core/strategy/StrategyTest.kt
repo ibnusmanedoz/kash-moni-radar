@@ -130,12 +130,22 @@ class StrategyTest {
     }
 
     @Test
-    fun sessions_followUtcHours() {
-        val day = 1_760_054_400L - Math.floorMod(1_760_054_400L, 86_400L)   // a UTC midnight
-        assertEquals(Session.ASIAN, Session.at(day + 7 * 3600 + 3599))
-        assertEquals(Session.LONDON, Session.at(day + 8 * 3600))
-        assertEquals(Session.NY, Session.at(day + 13 * 3600))
-        assertEquals(Session.LATE, Session.at(day + 21 * 3600))
+    fun sessions_followTheExchangeClocks() {
+        // 2025-10-09 is still British Summer Time: London opens 07:00 UTC, New York runs 12:00–21:00 UTC.
+        val summer = 1_760_054_400L - Math.floorMod(1_760_054_400L, 86_400L)   // a UTC midnight
+        assertEquals(Session.ASIAN, Session.at(summer + 6 * 3600 + 3599))
+        assertEquals(Session.LONDON, Session.at(summer + 7 * 3600))
+        assertEquals(Session.LONDON, Session.at(summer + 11 * 3600 + 3599))
+        assertEquals(Session.NY, Session.at(summer + 12 * 3600))
+        assertEquals(Session.NY, Session.at(summer + 20 * 3600 + 3599))
+        assertEquals(Session.LATE, Session.at(summer + 21 * 3600))
+
+        // A winter day (Jan 2026, both zones on standard time): London 08:00–13:00 UTC, New York 13:00–22:00.
+        val winter = 1_768_000_000L - Math.floorMod(1_768_000_000L, 86_400L)
+        assertEquals(Session.ASIAN, Session.at(winter + 7 * 3600 + 3599))
+        assertEquals(Session.LONDON, Session.at(winter + 8 * 3600))
+        assertEquals(Session.NY, Session.at(winter + 13 * 3600))
+        assertEquals(Session.LATE, Session.at(winter + 22 * 3600))
     }
 
     @Test

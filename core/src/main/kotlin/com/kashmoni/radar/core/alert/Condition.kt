@@ -14,6 +14,8 @@ import com.kashmoni.radar.core.indicators.Vwap
 import com.kashmoni.radar.core.market.Session
 import com.kashmoni.radar.core.model.CandleSeries
 import com.kashmoni.radar.core.news.NewsCalendar
+import com.kashmoni.radar.core.strategy.TrendTag
+import com.kashmoni.radar.core.strategy.VolTag
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
@@ -436,6 +438,152 @@ sealed class Condition {
             beforeMin == 0 -> "Within $afterMin min after high-impact news"
             afterMin == 0 -> "Within $beforeMin min before high-impact news"
             else -> "From $beforeMin min before to $afterMin min after high-impact news"
+        }
+    }
+
+    // ------------------------------------------------------------------------ market condition (v1.7)
+
+    /**
+     * The app's own trend read (SPEC §6): EMA20/50 order plus ADX ≥ [minAdx]. [TrendTag.UNKNOWN] means
+     * "the app cannot read this", which never matches UP/DOWN/RANGE — the opposite of the old behaviour
+     * where missing data silently became "ranging".
+     */
+    @Serializable
+    @SerialName("trend_is")
+    data class TrendIs(val trend: TrendTag = TrendTag.UP, val minAdx: Double = 20.0) : Condition() {
+        override fun signal(s: CandleSeries): BooleanArray {
+            if (s.size < 60) return BooleanArray(s.size)
+            val e20 = MovingAverage.ema(s.closes, 20)
+            val e50 = MovingAverage.ema(s.closes, 50)
+            val adx = Adx.compute(s.highs, s.lows, s.closes).adx
+            return BooleanArray(s.size) { i ->
+                val a = Series.valueOrNull(e20[i])
+                val b = Series.valueOrNull(e50[i])
+                val x = Series.valueOrNull(adx[i])
+                when (trend) {
+                    TrendTag.UP -> a != null && b != null && x != null && x >= minAdx && a > b
+                    TrendTag.DOWN -> a != null && b != null && x != null && x >= minAdx && a < b
+                    TrendTag.RANGE -> x != null && x < minAdx
+                    TrendTag.UNKNOWN -> a == null || b == null || x == null
+                }
+            }
+        }
+
+        override fun describe() = when (trend) {
+            TrendTag.UP -> "Trend is up (ADX ≥ ${fmt(minAdx)})"
+            TrendTag.DOWN -> "Trend is down (ADX ≥ ${fmt(minAdx)})"
+            TrendTag.RANGE -> "No trend — ADX below ${fmt(minAdx)}"
+            TrendTag.UNKNOWN -> "Trend can't be read (data problem)"
+        }
+    }
+
+    /** The volatility bucket of SPEC §6: ATR14 versus its 50-bar average. */
+    @Serializable
+    @SerialName("volatility_is")
+    data class VolatilityIs(val tag: VolTag = VolTag.WILD) : Condition() {
+        override fun signal(s: CandleSeries): BooleanArray {
+            val r = atrRatio(s)
+            return BooleanArray(s.size) { i ->
+                val v = Series.valueOrNull(r[i])
+                v != null && when (tag) {
+                    VolTag.QUIET -> v < 0.7
+                    VolTag.NORMAL -> v in 0.7..1.5
+                    VolTag.WILD -> v > 1.5
+                }
+            }
+        }
+
+        override fun describe() = "Volatility is ${tag.label.lowercase()}"
+    }
+
+    /**
+     * A squeeze: quiet ATR *and* the last [period] bars inside [spanAtrMult]× ATR. This is the state a
+     * volatility-breakout strategy should be waiting in — note it is the opposite of `volatility is wild`,
+     * so "wild" alone structurally misses the bar right before the break.
+     */
+    @Serializable
+    @SerialName("compression")
+    data class CompressionIs(
+        val period: Int = 20,
+        val maxAtrRatio: Double = 0.7,
+        val spanAtrMult: Double = 3.0,
+    ) : Condition() {
+        override fun signal(s: CandleSeries): BooleanArray {
+            val r = atrRatio(s)
+            val atr = Atr.compute(s.highs, s.lows, s.closes, 14)
+            return BooleanArray(s.size) { i ->
+                val ratio = Series.valueOrNull(r[i])
+                val a = Series.valueOrNull(atr[i])
+                if (i < period || ratio == null || a == null) false
+                else {
+                    var hh = Double.NEGATIVE_INFINITY
+                    var ll = Double.POSITIVE_INFINITY
+                    for (j in i - period + 1..i) {
+                        hh = maxOf(hh, s.highs[j])
+                        ll = minOf(ll, s.lows[j])
+                    }
+                    ratio < maxAtrRatio && (hh - ll) < spanAtrMult * a
+                }
+            }
+        }
+
+        override fun describe() =
+            "Squeeze: $period-bar range inside ${fmt(spanAtrMult)}× ATR while ATR is below ${fmt(maxAtrRatio)}× normal"
+    }
+
+    /**
+     * The composite trend-shift signal: a new structure extreme, a Supertrend flip inside the last
+     * [flipWithin] bars, and ADX ≥ [minAdx]. The structure break is a one-bar event, so this fires once
+     * per shift rather than on every new high — the difference between "the trend changed" and "the
+     * trend continued".
+     */
+    @Serializable
+    @SerialName("trend_shift")
+    data class TrendShift(
+        val side: Side = Side.BULLISH,
+        val lookback: Int = 20,
+        val flipWithin: Int = 5,
+        val minAdx: Double = 20.0,
+        val stPeriod: Int = 10,
+        val stFactor: Double = 3.0,
+    ) : Condition() {
+        override fun signal(s: CandleSeries): BooleanArray {
+            val out = BooleanArray(s.size)
+            if (s.size < lookback + 2) return out
+            val adx = Adx.compute(s.highs, s.lows, s.closes).adx
+            val dir = Supertrend.compute(s.highs, s.lows, s.closes, stPeriod, stFactor).dir
+            val want = if (side == Side.BULLISH) 1 else -1
+            for (i in 1 until s.size) {
+                val a = Series.valueOrNull(adx[i]) ?: continue
+                if (a < minAdx || dir[i] != want) continue
+                var flipped = false
+                for (k in 1..flipWithin) {
+                    val j = i - k
+                    if (j < 1) break
+                    if (dir[j] == want && dir[j - 1] == -want) {
+                        flipped = true
+                        break
+                    }
+                }
+                if (!flipped) continue
+                out[i] = if (side == Side.BULLISH) {
+                    var hh = Double.NEGATIVE_INFINITY
+                    for (j in maxOf(0, i - lookback) until i) hh = maxOf(hh, s.highs[j])
+                    s.closes[i] > hh
+                } else {
+                    var ll = Double.POSITIVE_INFINITY
+                    for (j in maxOf(0, i - lookback) until i) ll = minOf(ll, s.lows[j])
+                    s.closes[i] < ll
+                }
+            }
+            return out
+        }
+
+        override fun describe(): String {
+            val dir = if (side == Side.BULLISH) "up" else "down"
+            val edge = if (side == Side.BULLISH) "high" else "low"
+            return "Trend shift $dir: new $lookback-bar $edge + Supertrend($stPeriod,${fmt(stFactor)}) flip " +
+                "within $flipWithin bars + ADX ≥ ${fmt(minAdx)}"
         }
     }
 

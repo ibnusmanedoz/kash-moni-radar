@@ -75,6 +75,8 @@ import com.kashmoni.radar.core.market.Instruments
 import com.kashmoni.radar.core.market.MarketClass
 import com.kashmoni.radar.core.market.Timeframe
 import com.kashmoni.radar.core.model.CandleSeries
+import com.kashmoni.radar.core.strategy.TrendTag
+import com.kashmoni.radar.core.strategy.VolTag
 import kotlinx.coroutines.launch
 import java.util.UUID
 
@@ -489,6 +491,10 @@ private val conditionTemplates: List<Pair<String, Condition?>> = listOf(
     "Candle pattern (engulfing, pin bar, star…)" to Condition.CandlePattern(Side.BULLISH, Patterns.Kind.ANY),
     "Supertrend flips up / down" to Condition.SupertrendFlip(Side.BULLISH),
     "Supertrend is up / down (trend filter)" to Condition.SupertrendDir(Side.BULLISH),
+    "Trend is up / down / ranging (app's trend read)" to Condition.TrendIs(TrendTag.UP, 20.0),
+    "Trend shift (new high/low + Supertrend flip + ADX)" to Condition.TrendShift(Side.BULLISH),
+    "Volatility is quiet / normal / wild" to Condition.VolatilityIs(VolTag.WILD),
+    "Squeeze: tight range before a breakout" to Condition.CompressionIs(),
     "Volume spike (N× its average)" to Condition.VolumeSpike(),
     "Around high-impact news" to Condition.NewsNear(),
 )
@@ -613,7 +619,8 @@ private fun ConditionDialog(initial: Condition, onSave: (Condition) -> Unit, onD
 }
 
 private fun hasPeriods(c: Condition) = c !is Condition.PriceCross && c !is Condition.PriceCompare &&
-    c !is Condition.PriceTouch && c !is Condition.SessionIs && c !is Condition.VwapCross && c !is Condition.CandlePattern
+    c !is Condition.PriceTouch && c !is Condition.SessionIs && c !is Condition.VwapCross && c !is Condition.CandlePattern &&
+    c !is Condition.TrendIs && c !is Condition.VolatilityIs && c !is Condition.CompressionIs && c !is Condition.TrendShift
 
 private fun mt5Defaults(c: Condition): Condition = when (c) {
     is Condition.RsiCross -> c.copy(period = 14)
@@ -630,6 +637,9 @@ private fun mt5Defaults(c: Condition): Condition = when (c) {
     is Condition.MacdHistTurn -> c.copy(fast = 12, slow = 26, signal = 9)
     is Condition.AtrRatioCompare -> c.copy(period = 14, base = 50)
     is Condition.RangeBreak -> c.copy(period = 20)
+    is Condition.TrendIs -> c.copy(minAdx = 20.0)
+    is Condition.TrendShift -> c.copy(lookback = 20, flipWithin = 5, minAdx = 20.0, stPeriod = 10, stFactor = 3.0)
+    is Condition.CompressionIs -> c.copy(period = 20, maxAtrRatio = 0.7, spanAtrMult = 3.0)
     is Condition.FvgRetrace -> c.copy(lookback = 20, minAtr = 0.25)
     is Condition.SupertrendFlip -> c.copy(period = 10, factor = 3.0)
     is Condition.SupertrendDir -> c.copy(period = 10, factor = 3.0)
@@ -773,8 +783,38 @@ private fun ConditionFields(c: Condition, onChange: (Condition) -> Unit) {
                 IntField("Average of", c.base, { onChange(c.copy(base = it)) }, Modifier.weight(1f))
             }
         }
+        is Condition.TrendIs -> {
+            ChoiceChips(TrendTag.entries, c.trend, { it.label }) { onChange(c.copy(trend = it)) }
+            NumberField("Minimum ADX (20 = trend, 25 = strong)", c.minAdx, { onChange(c.copy(minAdx = it)) }, wide)
+            Hint("Exactly what the app shows on Markets/Decide. \"Trend unknown\" fires when there isn't enough data to read the trend — useful as a data-health check.")
+        }
+        is Condition.TrendShift -> {
+            ChoiceChips(Side.entries, c.side, { it.label }) { onChange(c.copy(side = it)) }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                IntField("Structure bars", c.lookback, { onChange(c.copy(lookback = it)) }, Modifier.weight(1f), min = 5)
+                IntField("Flip within", c.flipWithin, { onChange(c.copy(flipWithin = it)) }, Modifier.weight(1f), min = 1)
+            }
+            NumberField("Minimum ADX", c.minAdx, { onChange(c.copy(minAdx = it)) }, wide)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                IntField("Supertrend period", c.stPeriod, { onChange(c.copy(stPeriod = it)) }, Modifier.weight(1f), min = 2)
+                NumberField("Supertrend factor", c.stFactor, { onChange(c.copy(stFactor = it)) }, Modifier.weight(1f))
+            }
+            Hint("Fires once per shift: price closes beyond the previous N-bar high/low, a Supertrend flip happened in the last few bars, and ADX is above the minimum. Set the alert on your entry timeframe (15m or 1h) and let the confirmation timeframe be higher.")
+        }
+        is Condition.VolatilityIs -> {
+            ChoiceChips(VolTag.entries, c.tag, { it.label }) { onChange(c.copy(tag = it)) }
+            Hint("ATR(14) against its 50-bar average: quiet below 0.7×, wild above 1.5×.")
+        }
+        is Condition.CompressionIs -> {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                IntField("Range bars", c.period, { onChange(c.copy(period = it)) }, Modifier.weight(1f), min = 5)
+                NumberField("Max ATR ratio", c.maxAtrRatio, { onChange(c.copy(maxAtrRatio = it)) }, Modifier.weight(1f))
+            }
+            NumberField("Span within N × ATR", c.spanAtrMult, { onChange(c.copy(spanAtrMult = it)) }, wide)
+            Hint("A squeeze: volatility is quiet and the recent range is tight — the state that precedes a breakout.")
+        }
         is Condition.SessionIs -> {
-            Hint("Fires only while one of the ticked sessions is open (UTC: Asian 00–08, London 08–13, NY 13–21, late 21–24).")
+            Hint("Fires only while one of the ticked sessions is open. The clock follows the exchanges, so it moves with daylight saving: London opens 08:00 London time and New York runs 08:00–17:00 New York time (winter ≈ London 08–13 UTC / NY 13–22 UTC, summer ≈ London 07–12 UTC / NY 12–21 UTC). Tokyo has no DST: Asian = 00:00–07:00 UTC.")
             Session.entries.forEach { sess ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(sess.label, modifier = Modifier.weight(1f))

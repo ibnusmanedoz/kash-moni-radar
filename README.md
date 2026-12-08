@@ -67,7 +67,7 @@ tools/gen_reference_values.py  independent MT5 reference values for the parity t
 ## Install on the phone
 
 1. Open **https://github.com/ibnusmanedoz/kash-moni-radar/releases/latest**
-2. Download **KashMoniRadar.apk** (≈7 MB, currently v1.6.0)
+2. Download **KashMoniRadar.apk** (≈7 MB, currently v1.7.0)
 3. Open it — Android asks once to allow installing from this source. Done.
 
 Every build is signed with the same key, so a newer APK installs straight over the old one — no
@@ -117,5 +117,6 @@ cached key: `RADAR_KEYSTORE_BASE64`, `RADAR_KEYSTORE_PASSWORD`, `RADAR_KEY_ALIAS
 | M4 | Alerts + notifications + background service | ✅ on-close / intra-candle, once-per-bar, one-shot, cooldown, boot restart, journal |
 | v1.5.0 | Stage 2: two-step alerts (`step1` → `step2` within N bars), cross-timeframe confirmations, candle patterns, SuperTrend flip/direction, volume spikes, news pause, A/B/C grading in the live tester | ✅ done |
 | v1.6.0 | Stage 3: **Trade plan** (entry/stop/target in R, position size from your risk %, chase check, alert at the entry), **News calendar** (week's high-impact events, which alerts pause, live window), **Backup & restore** (alerts + settings JSON, journal CSV) — all under Settings › Tools | ✅ done |
+| v1.7.0 | Honesty pass: **DST-aware sessions** (London/NY follow the real exchange clocks), **`trend_unknown` instead of a fake "ranging"** when the data can't be read, trend **strength/maturity/age**, the **squeeze** and **erratic** tags, three new conditions — `trend is up/down/ranging`, `volatility is …`, `squeeze` — plus the composite **trend shift** (new extreme + SuperTrend flip + ADX), and an **evidence gate** so only setups with ≥20 trades and positive expectancy after costs are recommended | ✅ done |
 | M5 | Strategy catalog + backtester + Decide screen | ✅ done |
 | M6 | Journal + polish + release | ⏳ "I took it" journaling and the v1.0.0 tag left |
