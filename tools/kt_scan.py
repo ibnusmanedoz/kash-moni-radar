@@ -1,10 +1,55 @@
-"""Kotlin sanity scan: bracket balance + quote balance per file, ignoring comments and strings.
+"""Kotlin sanity scan: bracket balance + quote balance + composable-context checks.
 
-Catches the class of damage edit_file did to DecideScreen.kt:229 (a lost opening quote in a
-concatenated string). Not a compiler — just a cheap guard before pushing app code that can't be
-compiled on this phone.
+1. Bracket/quote balance — catches the class of damage edit_file did to DecideScreen.kt:229 (a lost
+   opening quote in a concatenated string).
+2. Composable tokens in non-composable lambdas — catches the CI failure v1.10.1 hit: a theme colour
+   (`Hairline`, `TextMid`, ...) read inside `Modifier.drawBehind { }`. Those are @Composable
+   properties, and draw/Canvas lambdas are plain lambdas, so the Kotlin compiler rejects them with
+   "@Composable invocations can only happen from the context of a @Composable function" — in CI, only
+   after an 8-minute round trip. Hoist the colour into a val before the lambda instead.
+
+Not a compiler — just a cheap guard before pushing app code that can't be compiled on this phone.
 """
-import glob, sys
+import glob, re, sys
+
+# @Composable @ReadOnlyComposable colour/text tokens from app/ui/theme/Theme.kt, plus the composable
+# helpers that stand in for them. Reading one inside a plain (non-inline) lambda is a compile error.
+COMPOSABLE_TOKENS = [
+    "Hairline", "Subtle", "TextMid", "OkGreen", "DangerRed", "WarnAmber", "SignalTeal",
+    "RadarGold", "AccentTeal", "MonoNumber", "LocalRadarColors", "MaterialTheme",
+    "LocalContext", "LocalContentColor", "stringResource", "colorResource", "dimensionResource",
+]
+# Lambdas the compiler does NOT inline, so composable context is lost inside them.
+PLAIN_LAMBDAS = [
+    r"\.drawBehind\s*\{", r"\.drawWithContent\s*\{", r"\.drawWithCache\s*\{",
+    r"\bCanvas\s*\(", r"\bonDraw\s*=", r"\.onDrawBehind\s*\{",
+]
+
+def composable_context_problems(path, src):
+    lines = src.split("\n")
+    # strip line comments and string bodies so tokens in text do not count
+    clean = []
+    for ln in lines:
+        ln = re.sub(r"//.*$", "", ln)
+        ln = re.sub(r'"[^"]*"', '""', ln)
+        clean.append(ln)
+    problems = []
+    for i, ln in enumerate(clean):
+        if not any(re.search(rx, ln) for rx in PLAIN_LAMBDAS):
+            continue
+        # walk forward, tracking brace depth from the opening '{' of this lambda
+        depth = ln.count("{") - ln.count("}")
+        j = i
+        while j < len(clean) and depth > 0:
+            if j > i:
+                depth += clean[j].count("{") - clean[j].count("}")
+            for tok in COMPOSABLE_TOKENS:
+                if re.search(r"\b%s\b" % tok, clean[j]):
+                    problems.append(
+                        "(line %d) composable %s read inside a non-composable draw lambda opened on "
+                        "line %d - hoist it into a val" % (j + 1, tok, i + 1))
+            j += 1
+    return problems
 
 def scan(path):
     src = open(path, encoding="utf-8").read()
@@ -91,6 +136,11 @@ files = sorted(p for p in glob.glob("**/*.kt", recursive=True)
 bad = 0
 for p in files:
     probs = scan(p)
+    if p.endswith(".kt") and "/ui/" in p:
+        try:
+            probs = probs + composable_context_problems(p, open(p, encoding="utf-8").read())
+        except Exception as e:                      # never let the guard itself break the gate
+            print("SUSPECT %s scan error: %s" % (p, e))
     if probs:
         bad += 1
         for pr in probs:

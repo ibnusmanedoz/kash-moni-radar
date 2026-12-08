@@ -188,6 +188,10 @@ fun MarketsScreen(onNewAlert: (symbol: String, timeframeMin: Int) -> Unit) {
 @Composable
 private fun TrendBars(colour: Color, adx: Double?, dashed: Boolean) {
     val lit = if (dashed) 0 else TrendMeter.bars(adx)
+    // Hoisted, not read in place: theme colours are @Composable, and drawBehind's block is a plain
+    // DrawScope lambda, so reading them inside it does not compile.
+    val idleFill = Subtle
+    val outline = Hairline
     Row(
         horizontalArrangement = Arrangement.spacedBy(2.5.dp),
         verticalAlignment = Alignment.Bottom,
@@ -201,11 +205,11 @@ private fun TrendBars(colour: Color, adx: Double?, dashed: Boolean) {
                     .width(3.5.dp)
                     .height((6f + i * 2.7f).dp)
                     .clip(shape)
-                    .background(if (up) colour else Subtle)
+                    .background(if (up) colour else idleFill)
                     .drawBehind {
                         if (up) return@drawBehind
                         drawRoundRect(
-                            color = Hairline,
+                            color = outline,
                             topLeft = Offset(0.5.dp.toPx(), 0.5.dp.toPx()),
                             size = Size(size.width - 1.dp.toPx(), size.height - 1.dp.toPx()),
                             cornerRadius = CornerRadius(1.5.dp.toPx()),

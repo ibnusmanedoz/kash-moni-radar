@@ -529,6 +529,12 @@ kashmoni-radar/
   (`kotlin-compiler.zip` → `~/opt`, ~80 MB) for instant local `kotlinc` checks + a tiny
   `Main.kt` runner that replays a canned candle tape through the strategy engine.
 - I edit here, push, watch the CI run, and hand you the APK link.
+- Before every push: `python3 tools/kt_scan.py`. It is not a compiler, but it catches the two things
+  that have actually cost us a CI round trip — mangled brackets/quotes (the `edit_file` damage) and
+  **`@Composable` theme tokens read inside a plain draw lambda** (`Modifier.drawBehind { }`,
+  `Canvas { }`, `onDraw`), which the compiler rejects with "@Composable invocations can only happen
+  from the context of a @Composable function". Hoist the colour into a `val` above the lambda.
+  (Added in v1.10.1 after exactly that error went to CI: the scanner reproduces it locally in 0.4 s.)
 
 ## 16. Milestones
 
