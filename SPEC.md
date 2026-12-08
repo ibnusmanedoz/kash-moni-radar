@@ -100,6 +100,28 @@ Settings and on the symbol card (e.g. `server UTC+2`).
 
 ---
 
+### 4.1 The trend glyph (v1.10.1)
+
+Each Markets row carries four ascending **signal bars** plus the raw reading (`ADX 31`). Direction is
+the colour of the bars (green up / red down / amber ranging), strength is how many of the four stand
+up. It exists because the tag alone ("trending up") cannot say *how hard* — and a markets list is
+read at a glance, so the answer has to be a shape, not a word.
+
+- **Length is a curve, not `adx / 100`**: 0 → 0%, 20 → 45%, 25 → 65%, 45+ → 100%
+  (`TrendMeter.fill`). Raw ADX on FX, metals and indices lives between roughly 8 and 60, so a linear
+  scale would leave every bar in the bottom third and read as broken. The two numbers spread apart are
+  the app's own thresholds (`MarketReader.ADX_TREND` = 20, `ADX_STRONG` = 25), so a bar crossing the
+  weak/strong line is visible, and a *strong* reading always stands at least 3 of 4 bars up.
+- **Bars**: `TrendMeter.bars` = the fill rounded to the nearest quarter, floored at 1 bar for any
+  reading above a dead-flat 5%, and 0 for nothing.
+- **No reading is not flat**: `Trend.WARMING` (not enough bars yet) draws the bars **dashed and
+  empty** — an empty *solid* glyph means "ranging", and the app must never present "I could not read
+  this" as "flat" (same rule as `TrendTag.UNKNOWN` in §16).
+- **What it is not**: movement strength is not a probability. The glyph never appears without the ADX
+  number beside it, is never labelled "signal strength" or "confidence", and does not feed the
+  ranker, the evidence gate or any alert rule. It is a reading, not a recommendation.
+- **Scope**: Markets list only (deliberately). Not on the symbol sheet, Decide, the scan or alerts.
+
 ## 5. Indicator engine — MT5 parity
 
 All indicators live in `core/` as pure Kotlin, unit-tested against MT5 reference values.
@@ -403,7 +425,7 @@ string is what your saved alerts store, so names never drift). Defaults are the 
 | Tab | Contents |
 |---|---|
 | **Home** | Alert on/off list (swipe to mute), last fired, feed health, "Decide for [symbol]" shortcut, today's P&L-free stats (fires, hit rate) |
-| **Markets** | Searchable MT5-named symbol list grouped by class, live price + condition tag chip, tap → symbol sheet |
+| **Markets** | Searchable MT5-named symbol list grouped by class, live price + **trend glyph** (four signal bars, §4.1) + ADX number + condition tag chip, tap → symbol sheet |
 | **Decide** | the strategy picker (§8): condition tag header, top-3 cards, backtest table, "Set alert" |
 | **Alerts** | builder (price / indicator / strategy / manual combo), saved alerts, test-on-history, sound & cooldown |
 | **Journal** | fired alerts + "I took it" tracking, filters, stats by strategy |

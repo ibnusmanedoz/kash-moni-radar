@@ -100,6 +100,31 @@ Settings › Data feeds › **Check data feeds**. It tests every source individu
 which one failed and why. Then check that your internet is working and that the symbol exists on the
 source for that market class.
 
+**What are the little bars next to the trend tag on the Markets tab? (v1.10.1)**
+A trend glyph: four ascending bars and the raw reading, `ADX 31` for example. How many bars stand up is
+how hard the market is moving, the colour is which way it is going (green up, red down, amber ranging).
+
+**Why is my glyph dashed and empty?**
+Because Radar has no reading for that market yet — it has not warmed up (not enough candles for the
+indicators). A *flat* market draws empty bars with a hairline outline; an unreadable one draws dashed
+ones, so you can tell "nothing is happening" apart from "I cannot tell yet".
+
+**The bar is only half full even though the tag says "trending up" — is it broken?**
+No. The bar is drawn through a curve, not a straight `adx / 100`: 0 → nothing, 20 (Radar's "a trend
+exists" line) → just under half, 25 ("strong") → about two thirds, 45 or more → full. ADX rarely goes
+above 45, so a straight scale would leave every bar in the bottom third and look dead. Read the number
+beside it (`ADX 31`) if you want the reading itself.
+
+**Does four full green bars mean the next trade is more likely to win?**
+No — it means the market is moving hard in one direction, nothing more. The glyph is a reading, never a
+probability: it is not labelled "signal strength" or "confidence", it is not part of the ranking or the
+evidence gate, and no alert is ever built from it. A strong trend that is exhausted is still a strong
+trend, and the strategies still have to show evidence on that exact symbol before they are recommended.
+
+**Can I have the same bars on Decide, the scan or the symbol sheet?**
+Not yet — v1.10.1 put them in the Markets list only, on purpose, so the idea can be judged in one place
+before it spreads. Ask for it and it can move.
+
 **Why is there no chart?**
 Radar is a companion, not a charting terminal — it reads the market, ranks strategies and alerts. Use
 your broker or exchange platform for charts; Radar tells you when and where to look.
@@ -482,6 +507,8 @@ calendar, and Telegram if you enable it.
 | Journal badge shows a number but nothing looks new | Alerts waiting for an answer, not new fires | Open Journal › Needs an answer, answer them |
 | Win % in the Journal looks odd | Only *closed* trades you took are counted | Record the results of taken trades, or answer the unanswered ones |
 | An alert fired with no SL/TP line | Manual condition alert — it has no strategy exits to draw them from | Use a strategy pick or a watch if you want levels on the alert |
+| Trend glyph looks empty on a market that is clearly moving | Not warmed up — no reading yet | Wait for more candles; dashes mean "no reading", not "flat" |
+| Trend glyph looks half full on a strong trend | The bar is a curve, not `adx/100` | Read the `ADX nn` number beside it — 45+ is what fills the bar |
 | Settlement says "Stopped out" but you never entered there | It replays from the alert bar; your fill was later | Type your own exit price instead — the app cannot know your fill time |
 | Settle button says it couldn't load candles | Feed blocked or offline at that moment | Try again, or type the exit price |
 | Telegram copies missing | Token or chat id wrong | Re-copy both from @BotFather / @userinfobot; leave no spaces |

@@ -1,7 +1,9 @@
 package com.kashmoni.radar.app.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -9,8 +11,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
@@ -31,14 +35,25 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kashmoni.radar.app.Radar
 import com.kashmoni.radar.app.ui.theme.DangerRed
+import com.kashmoni.radar.app.ui.theme.Hairline
 import com.kashmoni.radar.app.ui.theme.MonoNumber
 import com.kashmoni.radar.app.ui.theme.OkGreen
+import com.kashmoni.radar.app.ui.theme.Subtle
 import com.kashmoni.radar.app.ui.theme.TextMid
 import com.kashmoni.radar.app.ui.theme.WarnAmber
 import com.kashmoni.radar.core.alert.Snapshot
@@ -47,6 +62,7 @@ import com.kashmoni.radar.core.market.Instrument
 import com.kashmoni.radar.core.market.Instruments
 import com.kashmoni.radar.core.market.MarketClass
 import com.kashmoni.radar.core.market.Timeframe
+import com.kashmoni.radar.core.strategy.TrendMeter
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 
@@ -158,6 +174,56 @@ fun MarketsScreen(onNewAlert: (symbol: String, timeframeMin: Int) -> Unit) {
     }
 }
 
+/**
+ * The trend glyph from the v1.10.1 mock-up (option 5): four ascending signal bars, one for each
+ * quarter of the trend reading. Colour carries the direction, the count carries the strength, and
+ * the number beside it ("ADX 31") keeps the glyph honest — it says how hard the market is moving,
+ * never how likely a trade is to work.
+ *
+ * A reading the app could not take ([Trend.WARMING] — not enough bars yet) draws dashed and empty.
+ * An empty *solid* glyph means "flat", so "no reading" must never look the same as it.
+ *
+ * Markets list only, on purpose: one place to judge it before it spreads anywhere else.
+ */
+@Composable
+private fun TrendBars(colour: Color, adx: Double?, dashed: Boolean) {
+    val lit = if (dashed) 0 else TrendMeter.bars(adx)
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(2.5.dp),
+        verticalAlignment = Alignment.Bottom,
+        modifier = Modifier.height(14.dp),
+    ) {
+        repeat(TrendMeter.BARS) { i ->
+            val shape = RoundedCornerShape(1.5.dp)
+            val up = i < lit
+            Box(
+                Modifier
+                    .width(3.5.dp)
+                    .height((6f + i * 2.7f).dp)
+                    .clip(shape)
+                    .background(if (up) colour else Subtle)
+                    .drawBehind {
+                        if (up) return@drawBehind
+                        drawRoundRect(
+                            color = Hairline,
+                            topLeft = Offset(0.5.dp.toPx(), 0.5.dp.toPx()),
+                            size = Size(size.width - 1.dp.toPx(), size.height - 1.dp.toPx()),
+                            cornerRadius = CornerRadius(1.5.dp.toPx()),
+                            style = Stroke(
+                                width = 1.dp.toPx(),
+                                pathEffect = if (dashed) {
+                                    PathEffect.dashPathEffect(floatArrayOf(2.5f, 2.5f), 0f)
+                                } else {
+                                    null
+                                },
+                            ),
+                        )
+                    },
+            )
+        }
+    }
+}
+
 @Composable
 private fun MarketRow(inst: Instrument, quote: Quote, onClick: () -> Unit) {
     Row(
@@ -169,7 +235,13 @@ private fun MarketRow(inst: Instrument, quote: Quote, onClick: () -> Unit) {
     ) {
         Column(Modifier.weight(1f)) {
             Text(inst.symbol, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-            Text("${inst.label} · ${inst.market.label}", fontSize = 11.sp, color = TextMid)
+            Text(
+                "${inst.label} · ${inst.market.label}",
+                fontSize = 11.sp,
+                color = TextMid,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
         when (quote) {
             Quote.Loading -> Text("…", color = TextMid)
@@ -195,6 +267,8 @@ private fun MarketRow(inst: Instrument, quote: Quote, onClick: () -> Unit) {
                             )
                         }
                         Text("RSI ${fmtOrDash(s.rsi, 0)}", fontSize = 11.sp, color = TextMid)
+                        Text("ADX ${fmtOrDash(s.adx, 0)}", fontSize = 11.sp, color = TextMid)
+                        TrendBars(trendColor(s.trend), s.adx, dashed = s.trend == Trend.WARMING)
                         Pill(s.trend.label, trendColor(s.trend))
                     }
                 }

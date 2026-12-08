@@ -90,6 +90,23 @@ The list of markets Radar can read. Search by name or symbol and add any Binance
 instrument, or Deriv symbol (synthetics and the forex/metals Radar maps). Each row shows the
 instrument, its market class and its primary timeframe. Tap a market to see what Radar reads on it.
 
+**The trend glyph (v1.10.1).** Beside the tag on every row sits four little ascending bars and the raw
+reading — `ADX 31` for example.
+
+- **How many bars stand up = how hard the market is moving.** One bar is barely moving, four bars is a
+  strong push. The colour tells you which way: green up, red down, amber ranging.
+- **The reading is the evidence.** The bars are drawn from ADX through a curve that spreads the useful
+  range out — 0 → nothing, 20 (Radar's "a trend exists" line) → just under half, 25 ("strong") → about
+  two thirds, 45 or more → full. A flat `adx / 100` bar would sit in the bottom third forever and look
+  broken, which is why it is not drawn that way.
+- **A dashed, empty glyph means "no reading yet"**, not "flat". That happens on a market that has not
+  warmed up — not enough candles for the indicators. A flat market draws empty bars with a hairline
+  outline; an unreadable one draws dashed ones. Different things, different look.
+- **It is strength, not odds.** A full bar means the market is moving hard in one direction — it does
+  not mean the next trade is more likely to work. Radar keeps the glyph out of the ranking, the
+  evidence gate and every alert rule, and always prints the number next to it so you can judge the
+  shape against the actual reading.
+
 ### 3.2 Decide
 
 Pick a market and Radar answers: *which strategy fits here right now, and why?*

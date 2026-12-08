@@ -20,6 +20,11 @@ It alerts. It does not trade.
 - 👀 **Strategy watch** — "tell me when a set-up appears here": a condition-free alert that re-checks
   one market's strategies each candle close and speaks only when something is finally there (either
   *fits now*, or *has enough evidence*). For the market that has nothing today.
+- 📶 **Trend glyph in the Markets list** — four ascending signal bars per row: how many stand up is how
+  hard the market is moving, the colour is which way, `ADX 31` beside it is the reading itself. Drawn
+  through a curve that spreads 20/25 (Radar's own weak and strong lines) apart instead of a flat
+  `adx/100`; a market with not enough bars yet draws dashed bars, so "no reading" can never pass for
+  "flat". Markets list only, and never fed into the ranking or an alert.
 - 🧩 **Manual mode** — never limited to presets: build any indicator combination you'd set on MT5.
 - 📐 **Levels on every alert** — an alert that comes from a strategy rings with the stop and target its
   own exit rules produce (`SL 2646.80 · TP 2656.40 · risk 320 pts · R:R 2.0`), in points/pips and as a %
@@ -82,7 +87,7 @@ tools/patch.py              exact-match patcher used for precise, count-checked 
 ## Install on the phone
 
 1. Open **https://github.com/ibnusmanedoz/kash-moni-radar/releases/latest**
-2. Download **KashMoniRadar.apk** (≈7.5 MB, currently v1.10.0)
+2. Download **KashMoniRadar.apk** (≈7.5 MB, currently v1.10.1)
 3. Open it — Android asks once to allow installing from this source. Done.
 
 Every build is signed with the same key, so a newer APK installs straight over the old one — no
@@ -130,7 +135,7 @@ Rebuild the PDF after editing either Markdown file:
 ```bash
 pip install fpdf2
 python3 tools/md_to_pdf.py docs/GUIDE.md docs/FAQ.md -o docs/KashMoniRadar-Manual-and-FAQ.pdf \
-    --version "1.10.0 (build 13)" --date "December 2026"
+    --version "1.10.1 (build 14)" --date "December 2026"
 ```
 
 `tools/md_to_pdf.py` needs only fpdf2 (no LaTeX, no Pandoc) and a serif TTF — it uses the system
@@ -165,5 +170,6 @@ cached key: `RADAR_KEYSTORE_BASE64`, `RADAR_KEYSTORE_PASSWORD`, `RADAR_KEY_ALIAS
 | M5 | Strategy catalog + backtester + Decide screen | ✅ done |
 | **v1.9.0** | **M6 — "I took it" journaling** (§16): every fired alert can be answered *taken / skipped* with the result in R (quick buttons, custom value, or *still open*), a record header (taken, skipped, unanswered, closed, win %, R per trade, total R, best, worst, streak) with a hard "too few trades" rule under 20 closed trades, breakdowns by grade and by market, an unanswered-count badge on the Journal tab, and `taken`/`outcome_r`/`note`/`result_at` columns in the journal CSV · **S5 inputs**: the Scan screen now takes its markets from **My alerts** (your watchlist), **By session** (only the classes that trade then), a **Manual list**, or one market class — and the sweep cap moved out of the code into Settings (10–100, default 40) — **104 core tests** | ✅ done |
 | **v1.9.1** | **Decide: the watch card no longer contradicts the picks.** It sat above them asking "Nothing worth taking on SYMBOL yet?" while a recommended set-up was listed, then offered to "notify me when something fits the market". The card now sits below the picks, takes a `picksNow` count, and with picks on offer says *"N set-ups are on offer … Radar can still speak when the next one appears"* with the button **Notify me about the next SYMBOL set-up** — "nothing yet" wording only survives where nothing is on offer. App-module copy + ordering only, no core change; GUIDE §3.2/§8 and FAQ updated | ✅ done |
+| **v1.10.1** | **Trend glyph in the Markets list.** Four ascending signal bars plus `ADX nn` on every row: count = how hard the market is moving, colour = which way, and a dashed empty glyph when there is no reading yet so "unreadable" can never be mistaken for "flat". Length comes from `TrendMeter.fill` — 0 → 0%, 20 → 45%, 25 → 65%, 45+ → 100% — which spreads Radar's own weak/strong thresholds apart instead of hiding them at a fifth of a bar; `TrendMeter.bars` rounds that to the nearest quarter. 6 new core tests (monotone fill, thresholds at the documented heights, bar count never disagreeing with which side of 20/25 the reading is on). Markets list only, and never fed into the ranking, the evidence gate or an alert | ✅ done |
 | **v1.10.0** | **M7/S7 — levels on the alert, your real fill in the journal.** Every alert that comes from a strategy now rings as a plan: entry, stop and target drawn by that strategy's own exit rules, with the risk in points/pips and as a % of price, `R:R`, and every assumption written out — same numbers in the notification, the ringing screen, the Telegram copy and the CSV. The *I took it* dialog asks for your fill first (prefilled with the signal close), redraws risk, risk% and `R:R` from it, shows how late you were in R and in points, offers a *re-anchor to my entry* stop, and can settle the trade from the candles with the backtester's own algorithm — closed bars only, so a half-built candle can never decide a trade the backtest still calls open. The journal header now separates **measured** results from typed ones and states your average slippage; `FireEvent` carries `entryPrice/exitPrice/stopPrice/targetPrice/source`, `Journal` gains `rFor/fillSlippage/avgSlippagePoints`, and instruments know their **digits** (EURUSD 5, USDJPY 3, XAUUSD 2), so FX is quoted in pips and everything else in points — **121 core tests**, including a levels↔backtest parity test | ✅ done |
 | M6 | Journal + polish + release | ✅ journaling shipped in v1.9.0 (the v1.0.0 tag became v1.9.0 — the app was already past 1.0) |
