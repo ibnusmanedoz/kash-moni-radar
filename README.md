@@ -21,6 +21,10 @@ It alerts. It does not trade.
   one market's strategies each candle close and speaks only when something is finally there (either
   *fits now*, or *has enough evidence*). For the market that has nothing today.
 - 🧩 **Manual mode** — never limited to presets: build any indicator combination you'd set on MT5.
+- 📐 **Levels on every alert** — an alert that comes from a strategy rings with the stop and target its
+  own exit rules produce (`SL 2646.80 · TP 2656.40 · risk 320 pts · R:R 2.0`), in points/pips and as a %
+  of price. The journal then asks for the price you *actually* filled at, redraws the risk and R:R from
+  it, and can settle the trade from the candles after the alert instead of asking you to remember.
 - 🧮 **Trade plan** — entry, stop, target in R and position size from your risk %, a "it already ran, don't chase" check, and a one-tap alert left at the entry. The app still never places the order.
 - 📅 **News calendar** — this week's high-impact events, which of your alerts go quiet around them, and the live pause window.
 - 💾 **Backup & restore** — alerts + settings to a JSON file for the next phone, journal as CSV.
@@ -119,14 +123,14 @@ To build locally you need JDK 17 + the Android SDK (compileSdk 35):
 |---|---|
 | `docs/GUIDE.md` | The user guide — every screen, alert type, tool and limit, written to match the shipped code. |
 | `docs/FAQ.md` | 75+ questions grouped by task: install, permissions/battery, feeds, strategies, alerts, scan, watches, plan/news/backup, honesty, plus a troubleshooting table. |
-| `docs/KashMoniRadar-Manual-and-FAQ.pdf` | Both of the above as one printable PDF (20 pages, cover + clickable contents). Also attached to the rolling release. |
+| `docs/KashMoniRadar-Manual-and-FAQ.pdf` | Both of the above as one printable PDF (25 pages, cover + clickable contents). Also attached to the rolling release. |
 
 Rebuild the PDF after editing either Markdown file:
 
 ```bash
 pip install fpdf2
 python3 tools/md_to_pdf.py docs/GUIDE.md docs/FAQ.md -o docs/KashMoniRadar-Manual-and-FAQ.pdf \
-    --version "1.9.1 (build 12)" --date "December 2026"
+    --version "1.10.0 (build 13)" --date "December 2026"
 ```
 
 `tools/md_to_pdf.py` needs only fpdf2 (no LaTeX, no Pandoc) and a serif TTF — it uses the system

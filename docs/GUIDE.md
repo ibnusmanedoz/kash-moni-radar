@@ -462,16 +462,24 @@ version of it that can teach you anything.
 1. **Answer every alert.** Each fired alert asks one question — did you take it? *I took it* or
    *Skipped it*, one tap each. An unanswered alert stays at the top under **Needs an answer**, oldest
    first, and is counted in the header as **unanswered**, so it cannot quietly disappear.
-2. **Record the result in R.** 1R is what you risked on the trade. Quick buttons cover the usual
-   outcomes (−1R stopped, BE, +0.5R, +1R, +1.5R, +2R, +3R), there is a field for anything else
-   (+2.35R), and *still open* keeps a running trade counted but unjudged.
-3. **Read your record.** The header counts taken, skipped, unanswered, closed trades, win % on closed
-   trades, R per trade, total R, best, worst and your current streak.
-4. **Break it down.** *What your answers say* lists each grade (A/B/C) with fired / taken / win % / R
+2. **Type the price you filled at.** The dialog knows what the signal bar was quoted at and asks for
+   your own fill first, because between the alert and your tap the market moves. Everything is then
+   redrawn from *your* entry: risk in points, risk as a % of price, R:R, and how much worse than the
+   signal bar your fill was. Leave the field as it is if you filled at the quoted price.
+3. **Record the result.** Type your exit price and R is computed from your fill and the stop the alert
+   carried, or tap **Settle it from the candles** and Radar replays the bars after the alert through
+   the same rules the backtest uses. Quick R buttons (−1R stopped, BE, +0.5R … +3R) stay for the
+   trades you did not follow the plan on, and *still open* keeps a running trade counted but unjudged.
+4. **Read your record.** The header counts taken, skipped, unanswered, closed trades, win % on closed
+   trades, R per trade, total R, best, worst, your current streak, how many results were settled from
+   prices rather than typed, and how late your fills were on average.
+5. **Break it down.** *What your answers say* lists each grade (A/B/C) with fired / taken / win % / R
    per trade, and your busiest markets with their totals. That is how you find out whether the grade A
    alerts actually deserved their grade.
-5. **Export it.** Settings › Tools › Backup › Export journal CSV now carries `taken`, `outcome_r`,
-   `note` and `result_at` as well as the fire details, so you can do your own arithmetic.
+6. **Export it.** Settings › Tools › Backup › Export journal CSV carries the fire details, your answer,
+   the whole plan the alert carried (entry, stop, target, risk, R:R, ATR, stop multiple, target
+   multiple, cost assumption) and your fill, exit and slippage. An old spreadsheet still lines up —
+   the new columns are appended on the right.
 
 Two rules the app refuses to break:
 
@@ -484,13 +492,70 @@ Clearing the journal deletes the fire log and your answers; your alerts and watc
 
 ---
 
-## 17. What is not built yet
+## 17. Levels — the stop and target behind every alert (v1.10.0)
+
+An alert that says *something happened* is half an answer. Since 1.10.0 every alert that comes from a
+strategy tells you **where the stop and target are**, in the market's own units, the moment it rings —
+in the notification, on the ringing screen and in the Telegram copy:
+
+```
+Pullback EMA · long — XAUUSD [BUY 15m]
+@ 2650.00 — ✓ EMA(20) above EMA(50) · ✓ close above EMA(20)
+SL 2646.80 · TP 2656.40 · risk 320 pts (0.12%) · R:R 2.0 · costs 0.05%
+```
+
+**Where the numbers come from.** The strategy's own exit rules — the same ones Radar backtests with:
+stop = `stopAtr` × ATR(14) away from the entry, target = `targetR` × that risk, time-out after the
+strategy's bar count, and the same round-trip cost assumption the backtest pays. A test in the source
+(`LevelsTest.levels_matchTheBacktestBarForBar`) re-derives a backtest trade from its levels and fails
+if the two ever disagree, so an alert can never quote a plan the app never tested.
+
+**Units.** Points are the symbol's own smallest quoted step: 0.01 on gold, 0.00001 on EURUSD, 0.1 on
+Step Index. FX is the one market still quoted in pips (10 points) because that is how a forex stop is
+actually discussed. Every alert shows the risk three ways — price distance, points/pips and % of
+price — so the same number works whether you think in points or in money.
+
+**Your real fill.** The plan is quoted from the signal bar's close, and you rarely get that price. So
+the *I took it* dialog asks for your fill first and redraws everything from it:
+
+- risk and R:R from your entry (a late fill widens the stop and squeezes R:R — that is the honest
+  arithmetic of being late);
+- how much worse your fill was, in R and in points, e.g. *"You filled 0.27R worse than the signal bar
+  (120 pts worse)"*;
+- **re-anchor stop and target to my fill** — an optional toggle that moves the stop to
+  `stopAtr` × ATR(14) from *your* entry, which is what the backtest assumed: the same risk distance on
+  every trade. Off by default, because the strategy's stop is a structural level and moving it changes
+  the idea, not just the arithmetic.
+
+**Closing the trade two ways.**
+
+- **Type your exit price** — R is computed from your fill and the stop the alert carried. Use this when
+  you moved the stop, took it to break-even, or bailed early.
+- **Settle it from the candles** — Radar fetches the bars since the alert and replays them exactly as
+  the backtester does: stop before target when a bar touches both (the conservative reading), a
+  time-out after the strategy's bar count, costs taken off. You get *"Target hit at 2656.40 → +1.95R"*
+  or *"Stopped out at 2646.80 → −1.05R"*, and it is recorded as a measured result rather than a typed
+  one. Because it is measured, the journal counts it separately: the header says how many of your
+  results came from prices.
+
+**What it cannot know — stated in the app, not buried here.** Radar's candles are the public feed, not
+your broker's, so a settlement is a close approximation, and it assumes your stop and target were
+resting orders that filled at their level. If you entered later than the alert bar, the right move is
+to type your own exit. And manual condition alerts — the ones you build yourself — carry no levels at
+all, because there is no strategy behind them with exits to draw them from; the card says so.
+
+---
+
+## 18. What is not built yet
 
 Kept honest on purpose:
 
-- **Results are typed in by you.** Radar never watches a trade you took and never guesses how it
-  ended: it has no order or position data, and it is not going to invent any. A trade you took with no
-  recorded result stays counted as *still open*.
+- **Results are yours or the candles'.** Since 1.10.0 a taken trade can be settled from the candles
+  after the alert bar (measured, and counted as such) or you can type your exit price. Radar still has
+  no order or position data and never guesses: a trade you took with no result stays *still open*, and
+  if you moved the stop or entered late, the typed exit is the honest answer, not the settlement.
+- No levels on manual condition alerts (nothing to draw them from yet), no lot sizing on the fired
+  card, no notification action button.
 - No order execution, no broker or exchange keys — and that will not change.
 - No attachments (screenshots or chart images) on journal entries.
 - No automatic result tracking from a broker statement or CSV import.

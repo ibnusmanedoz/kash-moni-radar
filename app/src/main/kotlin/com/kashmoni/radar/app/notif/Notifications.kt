@@ -20,6 +20,8 @@ import com.kashmoni.radar.app.alarm.StopAlarmReceiver
 import com.kashmoni.radar.core.alert.AlertRule
 import com.kashmoni.radar.core.alert.Condition
 import com.kashmoni.radar.core.alert.FireEvent
+import com.kashmoni.radar.core.market.Instruments
+import com.kashmoni.radar.core.plan.Levels
 import com.kashmoni.radar.core.market.Timeframe
 
 object Notifications {
@@ -76,9 +78,22 @@ object Notifications {
         return "${rule.direction.prefix} ${event.symbol} $tf · ${rule.name}$grade"
     }
 
+    /**
+     * M7 — the levels line: the actual stop and target the strategy's own exit rules put on this
+     * bar, in the market's units, with the cost assumption named. It is what turns "something
+     * happened on XAUUSD" into a plan you can act on — or decide not to.
+     */
+    fun planLine(event: FireEvent): String? =
+        event.levels?.let { Levels.planLine(it, Instruments.resolve(event.symbol)) }
+
     fun body(event: FireEvent): String {
         val main = "@ ${Condition.fmt(event.price)} — " + event.details.joinToString(" · ")
-        return if (event.gradeNotes.isEmpty()) main else main + "\n" + event.gradeNotes.joinToString("  ")
+        val plan = planLine(event)
+        val lines = ArrayList<String>()
+        lines += main
+        if (plan != null) lines += plan
+        if (event.gradeNotes.isNotEmpty()) lines += event.gradeNotes.joinToString("  ")
+        return lines.joinToString("\n")
     }
 
     /** True when the phone allows full-screen alarms (Android 14+ asks the user). */

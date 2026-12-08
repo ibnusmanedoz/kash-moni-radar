@@ -2,6 +2,7 @@ package com.kashmoni.radar.core.alert
 
 import com.kashmoni.radar.core.market.Timeframe
 import com.kashmoni.radar.core.model.CandleSeries
+import com.kashmoni.radar.core.plan.LevelSet
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
@@ -101,6 +102,12 @@ data class AlertRule(
      * re-runs the market's strategies on every close of [timeframeMin] instead.
      */
     val watch: StrategyWatch? = null,
+    /**
+     * M7 — the strategy whose rules produced this alert, if any. It is what lets a fired alert carry
+     * real levels: stop = stopAtr × ATR(14), target = targetR × that risk. Null for hand-built
+     * condition alerts, which have no exit rule of their own.
+     */
+    val strategyId: String? = null,
 ) {
     /** A strategy watch — "tell me when a set-up appears here" — rather than a price condition. */
     val isWatch: Boolean get() = watch != null
@@ -163,6 +170,18 @@ data class FireEvent(
     val note: String = "",
     /** When you recorded the result (epoch seconds). */
     val closedAt: Long = 0,
+    /**
+     * M7 — the levels this alert carried when it fired (entry, stop, target, in the market's own
+     * units). null when no strategy stood behind the alert, or ATR(14) was not defined on the bar:
+     * the app then says the levels are unavailable rather than making them up.
+     */
+    val levels: LevelSet? = null,
+    /** M7 — the price YOU filled at. null = not recorded (the signal bar's close was assumed). */
+    val entryPrice: Double? = null,
+    /** M7 — where the trade ended: your own exit price, or the level the candles reached. */
+    val exitPrice: Double? = null,
+    /** M7 — how it ended when it was settled from candles: "stop" / "target" / "time" / "open". */
+    val settledHow: String? = null,
 )
 
 object AlertEvaluator {

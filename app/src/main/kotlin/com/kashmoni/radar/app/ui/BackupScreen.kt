@@ -33,6 +33,8 @@ import androidx.compose.ui.unit.sp
 import com.kashmoni.radar.app.Radar
 import com.kashmoni.radar.app.ui.theme.DangerRed
 import com.kashmoni.radar.app.ui.theme.OkGreen
+import com.kashmoni.radar.core.market.Instruments
+import com.kashmoni.radar.core.market.Points
 import com.kashmoni.radar.core.market.Timeframe
 import com.kashmoni.radar.data.store.Backup
 import java.text.SimpleDateFormat
@@ -77,7 +79,12 @@ fun BackupScreen(onBack: () -> Unit) {
         if (uri != null) {
             val rows = Radar.log.events.value
             val csv = buildString {
-                append("fired_at,bar_time,symbol,timeframe,alert,direction,grade,price,details,taken,outcome_r,note,result_at\n")
+                // M7 adds the plan the alert carried and the fill/exit you recorded, so the sheet
+                // can be checked against a broker statement instead of taken on trust.
+                append(
+                    "fired_at,bar_time,symbol,timeframe,alert,direction,grade,price,details,taken,outcome_r,note,result_at," +
+                        "level_source,plan_entry,plan_stop,plan_target,risk_points,risk_pct,rr,stop_atr,target_r,atr,my_entry,my_exit,settled_how,slippage_r\n",
+                )
                 rows.forEach { e ->
                     append(
                         listOf(
@@ -95,6 +102,20 @@ fun BackupScreen(onBack: () -> Unit) {
                             quote(e.outcomeR?.let { "%+.2f".format(it) } ?: ""),
                             quote(e.note),
                             quote(if (e.closedAt > 0) formatTime(e.closedAt) else ""),
+                            quote(e.levels?.source?.name?.lowercase() ?: ""),
+                            e.levels?.signalEntry?.toString() ?: "",
+                            e.levels?.stop?.toString() ?: "",
+                            e.levels?.target?.toString() ?: "",
+                            e.levels?.let { "%.2f".format(Points.value(Instruments.resolve(e.symbol), it.risk, it.entry)) } ?: "",
+                            e.levels?.let { "%.3f".format(it.riskPctOfPrice) } ?: "",
+                            e.levels?.let { "%.2f".format(it.rr) } ?: "",
+                            e.levels?.let { it.stopAtr.toString() } ?: "",
+                            e.levels?.let { it.targetR.toString() } ?: "",
+                            e.levels?.let { "%.5f".format(it.atr) } ?: "",
+                            e.entryPrice?.toString() ?: "",
+                            e.exitPrice?.toString() ?: "",
+                            quote(e.settledHow ?: ""),
+                            e.entryPrice?.let { f -> e.levels?.let { l -> "%.3f".format(l.atYourFill(f).slippageR) } } ?: "",
                         ).joinToString(","),
                     )
                     append('\n')

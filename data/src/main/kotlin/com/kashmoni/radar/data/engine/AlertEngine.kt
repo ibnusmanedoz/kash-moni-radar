@@ -12,6 +12,7 @@ import com.kashmoni.radar.core.market.Instrument
 import com.kashmoni.radar.core.market.Instruments
 import com.kashmoni.radar.core.market.MarketClass
 import com.kashmoni.radar.core.model.CandleSeries
+import com.kashmoni.radar.core.plan.Levels
 import com.kashmoni.radar.core.alert.StrategyWatch
 import com.kashmoni.radar.core.alert.WatchLevel
 import com.kashmoni.radar.core.market.Timeframe
@@ -157,6 +158,12 @@ class AlertEngine(
         val btc = if (isCrypto && instrument.feedSymbol != "BTCUSDT") {
             Instruments.resolve("BTCUSDT")?.let { fetchOrNull(it, rule.timeframeMin, 120) }
         } else null
+        // M7 — the levels this alert is worth. A rule built from a strategy carries that strategy's
+        // own exits (stop = stopAtr × ATR(14), target = targetR × risk); a hand-built condition alert
+        // has no exit rule, so it carries none rather than a made-up one.
+        val levels = rule.strategyId
+            ?.let { id -> Strategies.byId(id) }
+            ?.let { st -> Levels.fromStrategy(st, buy, judged, instrument.market) }
         val grade = Grader.grade(judged, buy, htf, btc)
         val min = rule.minGrade
         if (min != null && (grade == null || !grade.grade.atLeast(min))) return
@@ -176,6 +183,7 @@ class AlertEngine(
             details = out.firedDetails,
             grade = grade?.grade,
             gradeNotes = grade?.let { g -> g.ok.map { "✓ $it" } + g.missing.map { "✗ $it" } }.orEmpty(),
+            levels = levels,
         )
         log.add(event)
         onFire(updated, event)
@@ -227,6 +235,9 @@ class AlertEngine(
             val available = ScanEngine.availability(instrument, bag, strategies, watch.bars)
             val hit = available.qualifies(watch) ?: continue
             val bt = hit.backtest
+            // M7 — levels from the strategy that just became available, on its own entry timeframe.
+            val levels = bag[hit.strategy.entryTf.first().minutes]
+                ?.let { Levels.fromStrategy(hit.strategy, hit.direction == Direction.LONG, it, instrument.market) }
 
             val out = AlertEvaluator.Outcome(
                 fired = true,
@@ -264,6 +275,7 @@ class AlertEngine(
                 price = out.price,
                 details = why,
                 grade = null,
+                levels = levels,
             )
             log.add(event)
             onFire(updated, event)

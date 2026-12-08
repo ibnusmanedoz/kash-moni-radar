@@ -356,9 +356,41 @@ Yes. Each fired alert asks *I took it* or *Skipped it*, and you can add the resu
 per alert and it is reversible.
 
 **How do I record the result of a trade I took?**
-Tap **I took it** on the alert, then pick a quick result (−1R stopped, BE, +0.5R, +1R, +1.5R, +2R,
-+3R), type your own (+2.35), or choose *still open* if the trade is running. Add a note if you want to
-remember why you took it.
+Tap **I took it**, then either type your exit price — R is computed from your fill and the stop the
+alert carried — or tap **Settle it from the candles** and Radar replays the bars after the alert
+through the same rules the backtest uses. The quick buttons (−1R stopped, BE, +0.5R … +3R) are still
+there for the trades you did not follow the plan on, and *still open* keeps a running trade counted but
+unjudged.
+
+**Where do the stop and target in an alert come from?**
+From the strategy's own exit rules — the ones Radar backtests with: stop = `stopAtr` × ATR(14) from the
+entry, target = `targetR` × that risk, time-out after the strategy's bar count. A test in the source
+fails the build if an alert's levels and a backtest of the same bar ever disagree.
+
+**Why does the dialog ask for my fill price?**
+Because the plan is quoted from the signal bar's close and you rarely get that price. The levels are
+redrawn from your entry — risk, R:R, and how much worse (or better) your fill was than the signal bar,
+in R and in points. Fill the field with the quoted price if that is where you got in.
+
+**What is "re-anchor stop and target to my fill"?**
+An optional toggle that moves the stop to `stopAtr` × ATR(14) from *your* entry, so every trade risks
+the same distance — what the backtest assumed. It is off by default because the strategy's stop is a
+structural level: moving it changes the idea, not just the arithmetic.
+
+**Are the points and pips right for my symbol?**
+Radar knows each symbol's quoted step (EURUSD 5 decimals, USDJPY 3, gold 2, silver 3, Step Index 1) and
+shows FX in pips (10 points) and everything else in points, with the risk also given as a % of price.
+
+**Is the settled result as good as a typed one?**
+It is measured rather than remembered, which is why the journal counts those separately. But it is
+approximate by construction: public-feed candles, not your broker's, and it assumes your stop and
+target were resting orders that filled at their level. If you entered later than the alert bar, moved
+the stop or bailed early, type your own exit.
+
+**Do manual alerts carry levels too?**
+No. An alert you build by hand has no strategy behind it and therefore no exit rule to draw levels
+from, so the card says so instead of inventing a stop. The next step, if you want it, is two optional
+fields on the rule.
 
 **What does R mean here?**
 R is your risk on that trade. A trade that made twice what you risked is +2R; a trade stopped out is
@@ -390,7 +422,8 @@ The CSV now has extra columns: `taken`, `outcome_r`, `note` and `result_at`. Not
 an old spreadsheet still lines up.
 
 **Does Radar know how my trade ended by itself?**
-No, and it never will without order data, which it deliberately does not have. You type the result; a
+It can now measure it from the candles after the alert bar — but only if you ask it to settle the trade,
+and only as a close approximation of the public feed. It still has no order or position data, and a
 taken trade with no result stays counted as *still open*.
 
 **What happens when I clear the journal?**
@@ -448,6 +481,9 @@ calendar, and Telegram if you enable it.
 | Scan is slow | Cap set high, cold sweep | Lower "Most markets in one sweep" in Settings › Scan |
 | Journal badge shows a number but nothing looks new | Alerts waiting for an answer, not new fires | Open Journal › Needs an answer, answer them |
 | Win % in the Journal looks odd | Only *closed* trades you took are counted | Record the results of taken trades, or answer the unanswered ones |
+| An alert fired with no SL/TP line | Manual condition alert — it has no strategy exits to draw them from | Use a strategy pick or a watch if you want levels on the alert |
+| Settlement says "Stopped out" but you never entered there | It replays from the alert bar; your fill was later | Type your own exit price instead — the app cannot know your fill time |
+| Settle button says it couldn't load candles | Feed blocked or offline at that moment | Try again, or type the exit price |
 | Telegram copies missing | Token or chat id wrong | Re-copy both from @BotFather / @userinfobot; leave no spaces |
 | Market missing from a list | Not supported on that source, or not added yet | Add it on the Markets tab; check the market class |
 | App updated but version looks old | Install did not replace the app | Re-download the release APK and install again; check Settings › About |
@@ -455,4 +491,4 @@ calendar, and Telegram if you enable it.
 ---
 
 *If a question is not answered here, it is either in the User Guide or it is not a feature yet — and
-section 17 of the guide lists what is not built.*
+section 18 of the guide lists what is not built.*

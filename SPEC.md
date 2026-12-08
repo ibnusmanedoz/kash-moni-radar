@@ -523,6 +523,7 @@ kashmoni-radar/
 | **S4** | Honesty pass | the app stops over-claiming: no fake `ranging`, real session clocks, evidence-gated recommendations | ✅ **done (v1.7.0)** — DST-aware `Session` (London/NY exchange clocks, Asian fixed UTC), `TrendTag.UNKNOWN` + strength/maturity/age + compression, the `erratic` flag, `trend is …` / `volatility is …` / `squeeze` / composite `trend shift` conditions, `Ranker` evidence gate (`MIN_TRADES = 20` + positive expectancy before a setup is *recommended*), UNKNOWN/evidence pills on Decide. Ships with the docs + parity addendum: §5/§7.1/§9.2 rewritten to match the code, parity gate extended to VWAP/SMMA/LWMA/Supertrend/FVG/swing stop (72 core tests) |
 | **S5** | **Scan markets** (one strategy × many markets) | the inverse of Decide: pick one strategy, rank every market by measured behaviour *and* by whether its live state fits — with the selection-bias and request-budget guards | ✅ **done (v1.8.0)** — `ScanEngine` + `ScanRow`/`ScanResult` (pure, 13 core tests), `MarketScanner` (one load per market, skip-on-error, Stop), Scan markets screen in Tools with strategy/scope/bars pickers, per-row verdict and "left out" list. Every headline number carries its sample size; unproven samples sort last and are marked. Plan vs build in **§17.1** |
 | **S5 inputs** | Scan scope and cap | the user picks which markets a sweep covers and how many | ✅ **done (v1.9.0)** — four scopes: **My alerts** (the symbols with an enabled alert — the watchlist the app already knows), **By session** (`ScanEngine.tradesIn`: forex/metals only in London/NY, crypto and synthetics around the clock; Tokyo not offered, no strategy is built for it), **Manual list** (`AppSettings.scanManualSymbols`, edited on the screen or in Settings), **Market class**. The 40-market cap moved out of the code into `AppSettings.marketCap` (10–100, clamped by `ScanEngine.cap`, surfaced in Settings › Scan) |
+| **S7** | **Levels on the alert + your real fill** | an alert must arrive as a plan (entry, stop, target, risk, R:R) and the journal must measure what you actually did, not what the signal bar would have done | ✅ **done (v1.10.0)** — `core/plan/Levels.kt` (`LevelSet`/`Levels`/`Settle`), `Instrument.digits` + `Points` (points/pips table), `AlertRule.strategyId`, `FireEvent.levels/entryPrice/exitPrice/settledHow`, `Journal.rFor/fillSlippage/avgSlippagePoints` + `measured/priced/avgSlippageR` stats. The plan line rides the notification, the ringing screen and the Telegram copy; the *I took it* dialog takes your fill, redraws risk/R:R/slippage from it, offers a re-anchored stop, and can settle the trade from the candles with the backtester's own algorithm. 17 new core tests, including backtest↔levels parity. Design in **§17.3** |
 | **S6** | **Strategy watches** — "tell me when a set-up appears here" | the answer to "this market has nothing yet": watch for *evidence* to appear, not a price to be hit | ✅ **done (v1.8.0)** — `StrategyWatch` on `AlertRule` (no conditions), engine check per candle close, `WatchLevel` = `fits now` / `has enough evidence`, quiet one-shot defaults, UI on Decide (whole market + held-back rows), strategy detail, every scanner row, and its own manage dialog in Alerts. Design in **§17.2** |
 
 ### Signing (decided in M1)
@@ -796,6 +797,68 @@ trade. There is deliberately **no** whole-watch-list version of this yet (§17).
   level and cadence.
 - `a watch survives the JSON round trip the alert store does` and `older saved alerts stay plain
   alerts` — watches persist, and alerts saved before v1.8.0 (no `watch` key) still load as plain alerts.
+
+---
+
+### 17.3 Stage S7 — **Levels on the alert, and your real fill** (M7)
+
+**Status: shipped in v1.10.0** (versionCode 13). This closes the hole the user found the moment the
+first alert rang: *the alert tells me something happened — where is the stop?*
+
+#### What it is
+
+1. **Every strategy-driven alert now carries levels when it fires.** `Rule.strategyId` is saved when
+   the app builds an alert out of the pick (`DecideScreen.alertFromStrategy`,
+   `StrategiesScreen.alertFor`), and `AlertEngine.runRule` turns the strategy's own exits — the ones
+   `Backtester` used, stop = `stopAtr` × ATR(14), target = `targetR` × that risk — into prices on the
+   bar that fired. Watches do the same for the strategy that just became available, off that
+   strategy's entry timeframe (`AlertEngine.runWatches`).
+2. **The notification, the ringing screen and the Telegram copy all carry the plan line:**
+   `SL 2646.80 · TP 2656.40 · risk 320 pts (0.12%) · R:R 2.0 · costs 0.05%`. A manual condition alert
+   has no exit rule of its own, so it carries no levels and says so instead of inventing them.
+3. **The journal asks for the price you actually filled at**, because between the alert and the tap
+   the market moves. The levels are then redrawn from *your* entry: risk, risk %, R:R, the slippage
+   against the signal bar in R, and (on request) a stop and target re-anchored to the fill so the risk
+   distance stays `stopAtr` × ATR. Structural stop (default) vs re-anchored stop is a visible choice,
+   not a hidden one.
+4. **Two ways to close a trade:** type your exit price (R is computed from your fill and the stop the
+   alert carried), or **settle it from the candles** — replay the bars after the alert bar with
+   `Levels.settle`, the same algorithm as `Backtester` (stop before target when a bar touches both,
+   time-out after `maxBars`, round-trip cost taken off).
+5. **Honest units.** `Instrument.digits` (EURUSD 5, USDJPY 3, XAUUSD 2, XAGUSD 3, `stpRNG` 1) plus
+   `Points` decide what "a point" is; FX is shown in pips (10 points), everything else in points.
+
+#### New core, all unit-tested (`LevelsTest` ×11, `FillJournalTest` ×6)
+
+- `core/plan/Levels.kt` — `LevelSet` (serialisable: entry, stop, target, ATR, stopAtr, targetR,
+  costPct, maxBars, `LevelSource`), `Levels.fromStrategy/atrAt/atYourFill/settle/settleAt/planLine/`
+  `lines/slippageText/settleText`, `SettleReason`, `SettleResult`.
+- `core/market/Instruments.kt` — `Instrument.digits` + `Points` (digit table, point size, pips,
+  formatting). A user-typed Binance pair gets its size from the price.
+- `AlertRule.strategyId`; `FireEvent.levels/entryPrice/exitPrice/settledHow`;
+  `Journal.rFor`, `Journal.fillSlippage`, `Journal.avgSlippagePoints`, and `JournalStats.measured/`
+  `priced/avgSlippageR`.
+- Parity test: a trade taken from `Backtester.trades` and the same trade rebuilt with
+  `Levels.fromStrategy` + `Levels.settle` must land on the same exit bar and the same R. If those two
+  ever drift, the app is quoting a plan it never tested.
+
+#### Limits stated in the app, not in a footnote
+
+- Radar's candles are the public feed, not your broker's: the settlement is a close approximation, and
+  it assumes the stop and target were resting orders. If you moved the stop, took the trade to
+  break-even or bailed early, type your exit price instead.
+- The settle replays from the alert bar. Enter later than that, and the right move is to type your own
+  exit.
+- Settlement starts from the bars after the alert, so an alert that ran into its stop before you
+  entered is still shown as a stop — the app cannot know your fill time, only your fill price.
+
+#### Not in v1.10.0 (deliberate)
+
+- No notification action button: tapping the notification still opens the app, and the journal's
+  *Needs an answer* queue is the one-tap path to the dialog.
+- Manual condition alerts still get no levels (they have no exit rule to draw them from); the next
+  step, if wanted, is two optional fields on the rule (`stopAtr`, `targetR`).
+- Lot sizing stays in Settings › Tools › Plan rather than on the fired card.
 
 ---
 

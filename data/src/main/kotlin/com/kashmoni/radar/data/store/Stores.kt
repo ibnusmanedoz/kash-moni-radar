@@ -90,13 +90,28 @@ class FireLogStore(file: File, private val cap: Int = 500) : JsonListStore<FireE
         outcomeR: Double? = null,
         note: String? = null,
         at: Long = System.currentTimeMillis() / 1000,
+        /** M7 — the price you actually filled at (null = you did not record one). */
+        entryPrice: Double? = null,
+        /** M7 — where the trade ended: typed by you, or the level the candles reached. */
+        exitPrice: Double? = null,
+        /** M7 — "stop" / "target" / "time" / "open" when the trade was settled from candles. */
+        settledHow: String? = null,
     ) = edit(id) { e ->
-        e.copy(
-            taken = taken,
-            outcomeR = if (taken == true) outcomeR else null,
-            note = note ?: e.note,
-            closedAt = if (taken == true && outcomeR != null) at else 0,
-        )
+        if (taken != true) {
+            // Skipped or put back to unanswered: no fill, no result, nothing pretending to be one.
+            e.copy(taken = taken, outcomeR = null, note = note ?: e.note, closedAt = 0,
+                entryPrice = null, exitPrice = null, settledHow = null)
+        } else {
+            e.copy(
+                taken = true,
+                outcomeR = outcomeR,
+                note = note ?: e.note,
+                closedAt = if (outcomeR != null) at else 0,
+                entryPrice = entryPrice ?: e.entryPrice,
+                exitPrice = exitPrice,
+                settledHow = if (exitPrice == null) null else settledHow,
+            )
+        }
     }
 
     /** M6 — the alerts still waiting for an answer, newest first. */

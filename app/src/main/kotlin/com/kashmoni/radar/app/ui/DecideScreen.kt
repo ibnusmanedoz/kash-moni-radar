@@ -133,6 +133,7 @@ fun alertFromStrategy(c: Candidate, symbol: String): AlertRule {
         cooldownMin = s.trendTf.minutes,          // SPEC: mute for one trend-timeframe candle after a fire
         direction = if (c.direction == Direction.LONG) com.kashmoni.radar.core.alert.AlertDirection.BUY else com.kashmoni.radar.core.alert.AlertDirection.SELL,
         createdAt = System.currentTimeMillis() / 1000,
+        strategyId = s.id,                        // M7: fires with this strategy's own levels
     )
 }
 
