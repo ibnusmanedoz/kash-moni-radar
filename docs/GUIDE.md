@@ -1,0 +1,439 @@
+# Kash Moni Radar — User Guide
+
+**Know the setup before the move.**
+
+Version 1.8.0 (build 10) · December 2026 · Android · alerts only
+
+---
+
+## 1. What Radar is — and what it is not
+
+Kash Moni Radar is a **trade companion** for one trader who trades everything: crypto (spot and
+futures), forex, Deriv synthetics and metals (gold, silver), long and short.
+
+It does three jobs, in this order of importance:
+
+1. **Alerts** — price alerts and indicator alerts that fire reliably in the background, on candle
+   close or intra-candle, with one condition or many combined.
+2. **Strategy selection** — it tells you which of the 14 built-in strategies fits the market in front
+   of you *right now*, backed by a backtest on that exact symbol, and pre-fills an alert for it.
+3. **Screening** — Scan markets (one strategy, every market) and Strategy watches (tell me when a
+   set-up appears here, so you stop checking back).
+
+What it deliberately does **not** do:
+
+- No auto-trading, no order execution, no API keys, no account linking, no balances.
+- No copy-trading, no signal marketplace, no social features.
+- No exchange authentication of any kind. All data is public market data.
+- No "AI will do it for you" — Radar ranks, times and explains. You decide and you execute.
+
+Radar never asks for a password, a key or a card number. If any screen ever does, something is wrong
+and you should close it.
+
+---
+
+## 2. Install and first run
+
+### 2.1 Get the APK
+
+The phone build is published as a rolling release:
+
+`https://github.com/ibnusmanedoz/kash-moni-radar/releases/latest/download/KashMoniRadar.apk`
+
+On the phone, open that link, download the file, and install it. Android will ask you to allow
+installing from this source the first time — that is normal for a personal build. The app installs
+over the previous version and keeps your alerts and settings (updates do not wipe data).
+
+### 2.2 First-run checklist
+
+Open **Settings** (top-right) and work down the first two cards. Both turn green when they are
+satisfied.
+
+**Phone setup**
+
+- **Notifications allowed** — if it is amber, tap *Allow*. Without this, alerts are computed but
+  never shown.
+- **Battery: unrestricted** — tap *Fix* and set the app to *Unrestricted* (or *Don't optimise*).
+  Android otherwise sleeps the monitoring service and alerts arrive late or not at all. This is the
+  single most common cause of "my alerts stopped firing".
+- **Full-screen alarms are blocked on this phone** — tap *Allow* to enable the full-screen alarm
+  permission. Without it, an alarm-style alert still rings but cannot take over the screen.
+
+**Monitoring**
+
+- Shows how many alerts are on, when the last check happened, and the last feed problem, if any. A
+  green dot means the background service is running.
+
+**Data feeds** (further down)
+
+- Tap **Check data feeds**. Radar tests every price source from this phone and lists each one with a
+  tick or a cross: Binance spot (two hosts), Bybit spot, Binance futures, Bybit perpetuals, OKX spot,
+  OKX perpetuals, and Deriv for synthetics, EURUSD and gold. If a market shows no data, this screen
+  tells you which source failed and why.
+
+### 2.3 Updating
+
+Download the newest APK from the same link and install it over the old one. The version is shown in
+**Settings › About**. Your alerts, journal and settings survive the update.
+
+---
+
+## 3. The screens
+
+Five tabs along the bottom: **Markets · Decide · Strategies · Alerts · Journal**. Settings opens from
+the gear icon in the top bar and contains everything else, including the tools (Plan, News, Scan
+markets, Backup).
+
+### 3.1 Markets
+
+The list of markets Radar can read. Search by name or symbol and add any Binance pair, Bybit or OKX
+instrument, or Deriv symbol (synthetics and the forex/metals Radar maps). Each row shows the
+instrument, its market class and its primary timeframe. Tap a market to see what Radar reads on it.
+
+### 3.2 Decide
+
+Pick a market and Radar answers: *which strategy fits here right now, and why?*
+
+- **The pick** — the highest-ranked strategy for that symbol, with its direction (long or short) and
+  the timeframe it should be entered on.
+- **The evidence** — how many trades the backtest found on that exact symbol, win rate, expectancy in
+  R, total R, profit factor and maximum drawdown in R. Costs (fees and spread) are already subtracted.
+- **The honest reading** — the market condition that produced the score: trend, strength, maturity,
+  volatility, session, higher-timeframe bias, BTC filter, plus anything missing.
+- **Why not the others** — the runners-up and the reason each was scored down.
+- **One-tap alert** — "Alert me at the entry" saves a strategy alert for that setup.
+
+If the market is not ready, Decide says so plainly instead of inventing a pick. That is a feature.
+When you do not want to keep checking back, save a **watch** for that market instead (§8).
+
+### 3.3 Strategies
+
+The catalogue of all 14 strategies. Each entry shows what it trades, the timeframes it is legal on,
+the market classes it applies to, and the meta rules it uses. The detail sheet has **Scan with this
+strategy** — which jumps straight into the Scan tool (§7) for that strategy.
+
+### 3.4 Alerts
+
+Your saved alerts, each with a one-line summary and an on/off switch. From here you can build a new
+alert (the + button), edit, duplicate, delete, and see when each one last fired. Watches appear in the
+same list, tagged as watches; they have their own edit dialog because there are no conditions to
+change — only the level, the cadence and the once/repeat behaviour.
+
+### 3.5 Journal
+
+Every fired alert is recorded: time, symbol, timeframe, price, direction, grade, and the detail of
+which conditions held and which did not. The journal is what makes the app honest later — you can see
+what actually fired, not what you remember firing.
+
+### 3.6 Settings
+
+| Card | What it does |
+|---|---|
+| **Monitoring** | Service status, alerts on, last check, last feed problem. |
+| **Phone setup** | Notification permission, battery restriction, full-screen alarm permission. |
+| **Alarms** | Ring length, re-ring interval, alarm sound, quiet hours. |
+| **Telegram** | Bot token and chat id — sends a copy of each alert to Telegram. |
+| **Markets** | Default market scope and the extra instruments you have added. |
+| **Tools** | Plan, News, Scan markets, Backup and restore. |
+| **Data feeds** | Check every price source from this phone. |
+| **About** | Version and data-source summary. |
+
+---
+
+## 4. How Radar reads a market
+
+Every screen that says "right now" is reading the same condition engine, so it is worth knowing what
+it looks at. For a symbol and a timeframe, Radar computes:
+
+- **Trend** — up, down, ranging, or **unknown** when there is not enough history. Unknown is not the
+  same as ranging: unknown means "I cannot tell yet", and Radar refuses to pretend otherwise.
+- **Strength** — ADX-based, with "strong trend" starting at ADX 25.
+- **Maturity and age** — how many bars the current leg has run.
+- **Volatility** — ATR relative to its own recent average (quiet, normal, expanded).
+- **Compression** — a squeeze reading for the "coiling before the move" case.
+- **Erratic** — a warning tag when the recent bars are unusually noisy.
+- **Session** — London, New York, Asian, or off-hours, computed DST-aware (Europe/London 08:00,
+  America/New_York 08:00–17:00, Asian 00:00–07:00 UTC).
+- **Higher-timeframe bias** — the trend of the next timeframe up.
+- **BTC filter** — for crypto, whether Bitcoin itself is with you or against you.
+- **Missing inputs** — anything the app could not get this time, named rather than hidden.
+
+Indicators use MT5's formulas and default settings, so numbers you check in MetaTrader match what
+Radar shows (see §15).
+
+---
+
+## 5. The 14 strategies
+
+Each strategy is a self-contained rule set: a direction, the timeframes it may be entered on, the
+market classes it is legal on, entry conditions, a stop in ATR units, a target in R, a maximum hold in
+bars, the conditions it *likes* and the conditions it *avoids*, plus optional guards (BTC filter,
+session, volatility).
+
+| # | Strategy | Idea |
+|---|---|---|
+| 1 | `pullback-ema` | Trend continuation: price pulls back into the EMA stack and resumes. |
+| 2 | `breakout-range` | Range breaks on expansion after compression. |
+| 3 | `trend-pullback-rsi` | Pullback to RSI support inside an established trend. |
+| 4 | `ema-cross` | Fast/slow EMA cross with trend agreement. |
+| 5 | `supertrend-flip` | Supertrend flips direction with the higher timeframe. |
+| 6 | `bb-squeeze-break` | Bollinger squeeze then break. |
+| 7 | `macd-momentum` | MACD histogram turns with trend. |
+| 8 | `vwap-reversion` | Reversion to VWAP in ranging conditions. |
+| 9 | `session-open-drive` | London/New York open drive. |
+| 10 | `rsi-divergence` | Momentum divergence at an extreme. |
+| 11 | `range-fade` | Fade the edge of a confirmed range. |
+| 12 | `momentum-continuation` | Strong trend, shallow pullback, continuation. |
+| 13 | `gold-trend` | Metals trend following with the DXY/risk tone as context. |
+| 14 | `synthetic-trend` | Deriv synthetics: trend continuation with tight risk. |
+
+(Short versions exist wherever shorting is legal for that market class.)
+
+A strategy is only ever offered on a market where it is legal: the direction, the timeframe pair and
+the market class must all agree.
+
+---
+
+## 6. Decide: how the ranking works
+
+For a symbol, Radar:
+
+1. Takes the symbol's market class and the strategies that are legal on it.
+2. Reads the market condition (§4).
+3. Scores each legal strategy on five parts, weighted: market fit 0.20, conditions it likes 0.30,
+   conditions it avoids 0.25, **backtest edge on this exact symbol 0.35**, timeframe match 0.10.
+4. Subtracts soft guards (BTC against you, wrong session, dead volatility).
+5. Applies the **evidence gate**: a setup is only *recommended* when the backtest on that symbol has
+   at least **20 trades** and a **positive expectancy**. Below that, the app says "thin evidence"
+   rather than "best strategy". Backtest edge below 45 (on a 0–100 scale) counts as no edge.
+
+If the phone is offline, the backtest part is unavailable. The score is then computed from the
+weights that *are* available rather than being dragged down — so an offline Decide is still useful,
+but it is not a backtest.
+
+**Costs are already in.** Every backtest trade pays a round-trip cost by market class: crypto spot
+0.20 %, crypto futures 0.10 %, forex 0.012 %, metals 0.035 %, synthetics 0.03 %. A strategy that only
+works before costs does not survive this.
+
+**Backtest honesty.** One trade at a time. If a bar touches both stop and target, Radar assumes the
+**stop** hit first. After the maximum hold the trade is closed at that bar's close. This makes the
+numbers pessimistic, on purpose.
+
+---
+
+## 7. Scan markets — one strategy, every market
+
+**Where:** Settings › Tools › Scan markets, or **Scan with this strategy** in a strategy's detail
+sheet.
+
+Decide answers "which strategy suits *this* symbol". Scan answers the inverse: *I have decided to
+trade this one strategy — which markets suit it right now, and how has it actually behaved there?*
+
+1. **What to scan** — pick the strategy, then the scope: the market classes you care about, filtered
+   to the ones the strategy is legal on, capped at 40 markets per run.
+2. **Run** — Radar pulls history for each market, runs the strategy on it, and measures behaviour:
+   trades, win %, expectancy in R, total R, profit factor, maximum drawdown in R.
+3. **History per market** — the table, ranked by measured behaviour first, then by live fit.
+
+Two things in this screen exist purely to stop you fooling yourself:
+
+- **Anti-hype rendering.** Where there is not enough data to compute a profit factor, the cell shows
+  `—*` instead of a flattering number.
+- **Coin-flip count.** `luckExpected` shows how many of the winning trades a coin flip would have
+  produced anyway, given the sample. If the answer is "most of them", the table says so.
+- **The skipped list is always shown** — markets that could not be read, and why.
+
+Reading it properly: the top row is *not* "the best market". It is the market where this strategy had
+the best measured history *in the sample available*. Small samples at the top of a sorted table are
+exactly where selection bias does its damage. Check the trade count before you believe the win rate.
+
+---
+
+## 8. Strategy watches — "tell me when a set-up appears here"
+
+**Where:** the Decide screen (*Tell me when this fits*), or Alerts › + › watch.
+
+A watch is an alert with **no conditions**. Instead of asking "is this price or indicator true on this
+bar", it asks the Decide question on every close: *is any strategy on this market past the evidence
+bar, and is the market set up for it right now?*
+
+| Field | Meaning |
+|---|---|
+| **Market** | The symbol you keep looking at. |
+| **Strategy** | One strategy, or *any* strategy legal on that market. |
+| **Speak when** | **Fits now** — enough evidence *and* the current state fits (the Decide pick rule). **Has enough evidence** — enough evidence whatever the market is doing: fires earlier, and noisier. |
+| **Checked on every close of** | The timeframe Radar re-runs the check on. |
+| **Speak every time, not just once** | Repeat behaviour, as with any alert. |
+
+Watches are cheap: one history load per bar, no per-bar condition fetching. When a watch fires, the
+notification tells you which strategy became available and on which market. If you want it to say it
+again, use **Re-arm it** in the edit dialog.
+
+---
+
+## 9. Alerts
+
+### 9.1 Types
+
+| Type | What it is |
+|---|---|
+| **Price** | Symbol, level, direction (crosses up / crosses down / touches). |
+| **Indicator** | Symbol, timeframe, one or more conditions, AND or OR. |
+| **Strategy** | A strategy preset, pre-filled from the Strategies or Decide screen, plus its guard toggles. |
+| **Manual combo** | Any mix of conditions combined with AND / OR — your own MT5-style alert. |
+| **Watch** | A strategy watch (§8) — no conditions at all. |
+
+### 9.2 Building an alert
+
+1. **Symbol** — from your markets.
+2. **Timeframe** — the bar the conditions are judged on.
+3. **Direction** — *Buy*, *Sell*, or *Just alert*. This only changes the alarm's title and vibration.
+4. **Conditions** — one or many, combined with **all conditions (AND)** or **any condition (OR)**.
+5. **Checked** — **on candle close** (matches MT5's "new bar" behaviour, the default) or
+   **intra-candle** (fires as soon as it happens, at most once per bar).
+6. **Ring like an alarm** — on: full screen and alarm sound until you stop it. Off: a normal
+   notification.
+7. **Repeat** — on: fires every time it happens. Off: switches itself off after the first fire.
+8. **Cooldown** — a minimum number of minutes between fires, for noisy conditions.
+9. **Extras** (optional): a step-2 condition, other-timeframe confirmations, a minimum grade, a news
+   pause.
+
+### 9.3 Two-step alerts
+
+Give an alert a **step 2** and it becomes a sequence: step 1 fires as usual, and then Radar waits for
+step 2 to hold **within N bars** (default 12). This is how you express "breakout, *then* retest" or
+"signal, *then* confirmation" without staring at the chart. If step 2 never comes, nothing fires.
+
+### 9.4 Multi-timeframe confirmations
+
+Add confirmations and the alert also requires the condition to hold on the **last closed bar** of
+another timeframe. Example: 5m RSI turns up, but only if the 4h is still above its EMA. Confirmations
+are listed in the alert summary with their timeframe in brackets.
+
+### 9.5 Grades (A / B / C)
+
+When an alert fires, Radar grades the signal by how many **independent confirmations** agree with its
+direction: higher-timeframe trend, a candle pattern in that direction, strong trend (ADX ≥ 25), a
+volume spike, and (for crypto) whether the coin is stronger or weaker than BTC over the last 24 bars.
+
+- **Grade A** — at least 75 % of the available confirmations agree, and at least two were available.
+- **Grade B** — at least 50 % agree.
+- **Grade C** — fewer.
+
+Set a **minimum grade** on an alert and it stays silent unless the signal grades that well. Grade A is
+rare, and that is the point: it means the evidence lined up, not that the trade wins.
+
+### 9.6 Alarms, ringing and quiet hours
+
+- **Ring length** — how long one ring lasts before it stops by itself (default 60 s).
+- **Re-ring** — ring again after N minutes if you have not stopped it (default 5; 0 = never).
+- **Quiet hours** — between these hours (phone's local time) alarms become silent notifications. From
+  = to means off.
+- **Bitcoin flip alert** — notify when BTC's 4h trend flips (EMA20 crossing EMA50). Useful context for
+  every crypto alert.
+
+### 9.7 Telegram copies
+
+Fill in a bot token and chat id and every alert is also sent to that Telegram chat, so it reaches you
+on a watch or a desktop. Get a token from @BotFather and your chat id from @userinfobot; both are
+stored only on the phone.
+
+### 9.8 News pause
+
+Turn on **news pause** for an alert and Radar stays silent around high-impact events for that symbol's
+currencies. The window is set in Settings (default 15 minutes before and after).
+
+### 9.9 The condition vocabulary
+
+Conditions are the MT5-style building blocks. The shipped vocabulary covers price levels and crosses,
+moving averages (SMA/EMA/WMA) and their crossovers, RSI, MACD (line, signal, histogram), Stochastic
+(%K, %D, crosses), Bollinger Bands, ATR, ADX/DMI, Supertrend (direction and flips), volume spikes and
+volume vs average, candle patterns, session open/close, higher-timeframe bias, BTC agreement, and
+range/compression states — **33 condition types** in all, each with its parameters editable. They
+combine freely with AND / OR, so an MT5 alert you already trust can be rebuilt here in a minute.
+
+---
+
+## 10. Trade plan (Settings › Tools › Plan)
+
+Turn a signal into a plan without doing arithmetic on your phone:
+
+- **Entry** — price now, or a level you type.
+- **Stop** — 1.5 × ATR, 2 × ATR, or a 10-bar swing stop.
+- **Target** — in R.
+- **Position size** — from your account balance and risk per trade (set both in Settings; default
+  balance 0 means the calculator asks you first).
+- **Chase check** — if price has already run past the signal by more than the tolerance, the plan
+  tells you it has already run instead of pretending the entry is still good.
+- **Alert me at the entry** — saves an alert for the plan's entry level in one tap.
+
+---
+
+## 11. News calendar (Settings › Tools › News)
+
+Upcoming **ForexFactory** events, filtered to high impact if you want, with a per-symbol relevance
+view so you can see what actually matters for the instrument in front of you. Use it before trusting
+a signal into a rate decision, and to set the news pause window sensibly.
+
+---
+
+## 12. Backup and restore (Settings › Tools › Backup)
+
+Export your alerts, watches and settings to a file anywhere on the phone (SAF picker — Downloads,
+SD card, cloud folder). Import restores them. Use it before reinstalling, before a phone change, and
+before you experiment with a big alert rewrite. Nothing is stored in any cloud by Radar itself.
+
+---
+
+## 13. Data, feeds and limits
+
+**Price sources.** Crypto: Binance spot (two hosts, so a blocked one falls back to the other), Binance
+futures, Bybit spot, Bybit perpetuals, OKX spot, OKX perpetuals. Forex, gold, silver and synthetics:
+Deriv. If a source fails, Radar moves to the next working one and remembers the failure — the reason
+is shown in Monitoring and in Check data feeds.
+
+**Caching.** Candles are fetched once and cached on the phone, so tab switching and re-checks are
+cheap. Nothing is uploaded anywhere: the only network traffic is price history, the news calendar, and
+Telegram if you enable it.
+
+**Limits.** Entry timeframes load about 1,000 bars (2,000 for scanning), trend context about 300 bars,
+and Scan markets is capped at 40 markets per run. If a market has fewer bars than a strategy needs,
+the app says so instead of guessing.
+
+---
+
+## 14. Battery, data and privacy
+
+- **Battery.** Monitoring runs as a foreground service with a persistent notification. That is what
+  keeps alerts firing; it is also why the app asks for unrestricted battery. Expect it to cost a few
+  percent a day, less if you keep alerts on higher timeframes.
+- **Data.** Alerts poll the price feeds on the bar they are checked on; a handful of symbols on 5m is
+  still only megabytes a month.
+- **Privacy.** No account, no key, no analytics, no cloud storage. Alerts, journal and settings live
+  in the app's private storage on this phone. The only outbound traffic is public market data, the
+  public news calendar, and Telegram if you set it up.
+
+---
+
+## 15. MT5 parity and server time
+
+Indicators use MT5's formulas and default parameters, and there is a parity test suite in the repo
+comparing Radar's indicator values against MT5's output. Bars are aligned to the feed's own
+timestamps, and sessions are computed DST-aware so London and New York open at the right hour for
+your time of year.
+
+Small differences you may still see: your broker's spread and fees are not your exchange's, and a
+Deriv synthetic is not an MT5 symbol. Radar's job is to be right about the *shape* of the market and
+explicit about its sample size — not to be your broker's terminal.
+
+---
+
+## 16. What is not built yet
+
+Kept honest on purpose:
+
+- **"I took it" journaling** — the journal records every fired alert today. Marking whether you took
+  the trade, and how it ended, is the next milestone, not a current feature.
+- No order execution, no broker or exchange keys — and that will not change.
+- Walk-forward / out-of-sample research tooling is deliberately out of scope; every number Radar shows
+  comes from a single backtest sample on that symbol, which is why the sample size is always visible.

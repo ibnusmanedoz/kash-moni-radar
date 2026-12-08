@@ -113,6 +113,26 @@ To build locally you need JDK 17 + the Android SDK (compileSdk 35):
 
 `local.properties` (path to the SDK) is gitignored, as are all keystores.
 
+## Documentation
+
+| File | What it is |
+|---|---|
+| `docs/GUIDE.md` | The user guide — every screen, alert type, tool and limit, written to match the shipped code. |
+| `docs/FAQ.md` | 75+ questions grouped by task: install, permissions/battery, feeds, strategies, alerts, scan, watches, plan/news/backup, honesty, plus a troubleshooting table. |
+| `docs/KashMoniRadar-Manual-and-FAQ.pdf` | Both of the above as one printable PDF (20 pages, cover + clickable contents). Also attached to the rolling release. |
+
+Rebuild the PDF after editing either Markdown file:
+
+```bash
+pip install fpdf2
+python3 tools/md_to_pdf.py docs/GUIDE.md docs/FAQ.md -o docs/KashMoniRadar-Manual-and-FAQ.pdf \
+    --version "1.8.0 (build 10)" --date "December 2026"
+```
+
+`tools/md_to_pdf.py` needs only fpdf2 (no LaTeX, no Pandoc) and a serif TTF — it uses the system
+Noto Serif and Droid Sans Mono on Android/Termux. It renders headings, lists with hanging indents,
+tables, blockquotes, bold/italic/code spans, an automatic table of contents and page numbers.
+
 ## Signing
 
 The release APK must be signed with a **stable** key or Android refuses to update the app. Since
