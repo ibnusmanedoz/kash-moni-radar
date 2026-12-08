@@ -1,6 +1,6 @@
 # Kash Moni Radar — FAQ
 
-Version 1.9.0 · December 2026. Answers are grouped by the kind of question, and every answer is about
+Version 1.10.1 · December 2026. Answers are grouped by the kind of question, and every answer is about
 the app as shipped — nothing here describes a feature that is still on the roadmap.
 
 ---
@@ -114,6 +114,12 @@ No. The bar is drawn through a curve, not a straight `adx / 100`: 0 → nothing,
 exists" line) → just under half, 25 ("strong") → about two thirds, 45 or more → full. ADX rarely goes
 above 45, so a straight scale would leave every bar in the bottom third and look dead. Read the number
 beside it (`ADX 31`) if you want the reading itself.
+
+**Is there a rule of thumb for reading the bars?**
+Two of them, and Radar holds itself to both: **below ADX 20 the glyph never shows more than two bars**,
+and **at ADX 25 or above it never shows fewer than three**. So two bars with a "trending" tag reads as
+*early* — the direction is there, the push has not proven itself; three or four bars is a trend that
+has earned the word.
 
 **Does four full green bars mean the next trade is more likely to win?**
 No — it means the market is moving hard in one direction, nothing more. The glyph is a reading, never a
@@ -487,6 +493,24 @@ No accounts, no analytics, no cloud. The only outbound traffic is public price d
 calendar, and Telegram if you enable it.
 
 ---
+
+**The glyph shows four strong bars but Decide still says "not enough evidence" — is that a bug?**
+No, and the two things are not related on purpose. The glyph says **how hard the market is moving right
+now**; the evidence gate says **how this particular strategy has actually performed on this particular
+symbol** in the backtest sample. A market can be trending hard and the strategy that fits it can still
+have too few trades behind it to trust — that is the gate doing its job, and the glyph is not allowed to
+talk it out of it.
+
+**I can't separate the green from the red — is the glyph useless to me?**
+No. The colour is the least of it: direction is written out in the tag beside the glyph ("trending up",
+"trending down", "ranging"), and how many bars stand up is pure shape — a count, not a hue. You lose
+nothing by reading the count and the `ADX nn` number; Radar never relies on colour alone for anything,
+not even the colours it uses for price change.
+
+**Why does the glyph not appear on the symbol sheet or in Decide?**
+Because it was added to the Markets list only in 1.10.1, on purpose — one place to judge it. Decide
+already states strength in words and numbers (and the symbol sheet shows ADX), so nothing is hidden by
+its absence; if you want the bars there too, that is a change worth asking for.
 
 ## J. Troubleshooting quick reference
 

@@ -2,7 +2,7 @@
 
 **Know the setup before the move.**
 
-Version 1.9.0 (build 11) · December 2026 · Android · alerts only
+Version 1.10.1 (build 14) · December 2026 · Android · alerts only
 
 ---
 
@@ -106,6 +106,10 @@ reading — `ADX 31` for example.
   not mean the next trade is more likely to work. Radar keeps the glyph out of the ranking, the
   evidence gate and every alert rule, and always prints the number next to it so you can judge the
   shape against the actual reading.
+- **The rule of thumb Radar holds itself to:** below ADX 20 the glyph never shows more than two bars,
+  and at ADX 25 or above it never shows fewer than three. Anything in between is judgement you can
+  see: two bars and a "trending" tag means *early* — the direction exists, the push has not proven
+  itself yet.
 
 ### 3.2 Decide
 
@@ -170,7 +174,8 @@ it looks at. For a symbol and a timeframe, Radar computes:
 
 - **Trend** — up, down, ranging, or **unknown** when there is not enough history. Unknown is not the
   same as ranging: unknown means "I cannot tell yet", and Radar refuses to pretend otherwise.
-- **Strength** — ADX-based, with "strong trend" starting at ADX 25.
+- **Strength** — ADX-based, with "strong trend" starting at ADX 25. The Markets list draws it as the
+  four-bar **trend glyph** (§3.1); everything else that reports strength prints the ADX number.
 - **Maturity and age** — how many bars the current leg has run.
 - **Volatility** — ATR relative to its own recent average (quiet, normal, expanded).
 - **Compression** — a squeeze reading for the "coiling before the move" case.
@@ -572,6 +577,9 @@ Kept honest on purpose:
   after the alert bar (measured, and counted as such) or you can type your exit price. Radar still has
   no order or position data and never guesses: a trade you took with no result stays *still open*, and
   if you moved the stop or entered late, the typed exit is the honest answer, not the settlement.
+- **The trend glyph lives in the Markets list only** (added 1.10.1): the symbol sheet, Decide, the
+  scan and the alerts do not draw it. It was kept to one screen on purpose, so the idea can be judged
+  before it spreads — and because the Decide screen already states strength in words and numbers.
 - No levels on manual condition alerts (nothing to draw them from yet), no lot sizing on the fired
   card, no notification action button.
 - No order execution, no broker or exchange keys — and that will not change.
