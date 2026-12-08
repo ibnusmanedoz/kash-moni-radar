@@ -6,6 +6,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.PowerManager
 import android.provider.Settings
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -89,7 +90,7 @@ fun rememberSetupOk(): Boolean {
 
 /** Monitoring, phone setup, data-feed check and version — opened from the gear icon. */
 @Composable
-fun SettingsScreen(onBack: () -> Unit, onAskNotifications: () -> Unit) {
+fun SettingsScreen(onBack: () -> Unit, onAskNotifications: () -> Unit, onOpenTool: (RadarTool) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val status by Radar.engine.status.collectAsState()
@@ -144,6 +145,21 @@ fun SettingsScreen(onBack: () -> Unit, onAskNotifications: () -> Unit) {
             AlarmSection()
             TelegramSection()
             MarketSection()
+
+            SectionCard(title = "Tools") {
+                ToolRow(
+                    "Trade plan",
+                    "Entry, stop, target in R and position size before you place it",
+                ) { onOpenTool(RadarTool.PLAN) }
+                ToolRow(
+                    "News calendar",
+                    "This week's high-impact events and the news pause window",
+                ) { onOpenTool(RadarTool.NEWS) }
+                ToolRow(
+                    "Backup & restore",
+                    "Move alerts and settings to a new phone, export the journal",
+                ) { onOpenTool(RadarTool.BACKUP) }
+            }
 
             SectionCard(title = "Data feeds") {
                 Hint("Tests every price source from this phone. If a market shows no data, run this and see which source fails.")
@@ -313,5 +329,19 @@ private fun TelegramSection() {
             enabled = st.telegramOn,
         ) { Text("Send a test message") }
         result?.let { Text(it, fontSize = 12.sp, color = if (it.startsWith("Failed")) WarnAmber else TextMid) }
+    }
+}
+
+/** One tappable line in the Tools section. */
+@Composable
+private fun ToolRow(title: String, subtitle: String, onClick: () -> Unit) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(vertical = 10.dp),
+    ) {
+        Text(title, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+        Text(subtitle, fontSize = 12.sp, color = TextMid)
     }
 }
