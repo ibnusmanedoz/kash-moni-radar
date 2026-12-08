@@ -67,6 +67,10 @@ assets/android-res/         the generated mipmaps (source of app/src/main/res/mi
 tools/make_icons.py         regenerates every icon asset
 tools/icon_preview.py       rebuilds the icon contact sheet
 tools/gen_reference_values.py  independent MT5 reference values for the parity tests
+tools/kt_scan.py            cheap Kotlin sanity guard: strip comments/strings, then check every
+                            bracket and quote balances (catches mangled edits in app code, which
+                            cannot be compiled on the phone — no Android SDK here)
+tools/patch.py              exact-match patcher used for precise, count-checked edits
 
 .github/workflows/build.yml core tests → signed APK → rolling "latest" release
 ```
@@ -92,6 +96,13 @@ package, so both can live on the phone side by side).
 
 then publishes the APK to the rolling [`latest` release](https://github.com/ibnusmanedoz/kash-moni-radar/releases/latest)
 and as a workflow artifact. Runs take ~1–2 minutes when the Gradle cache is warm.
+
+Before pushing changes to `app/` or `data/`, run the free local guard — those two modules need the
+Android SDK, so a typo in a string would otherwise cost a CI round-trip:
+
+```bash
+python3 tools/kt_scan.py          # 66 files, bracket + quote balance, ~0.3 s
+```
 
 To build locally you need JDK 17 + the Android SDK (compileSdk 35):
 

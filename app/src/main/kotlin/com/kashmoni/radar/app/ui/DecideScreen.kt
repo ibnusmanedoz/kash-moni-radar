@@ -226,8 +226,8 @@ fun DecideScreen(onSetAlert: (AlertRule) -> Unit) {
                     "Backtest: up to 1000 closed bars on each strategy's entry timeframe, entry at the signal close, " +
                         "stop = ATR multiple, target in R, stop assumed first if both are hit in one bar, and this " +
                         "market class's spread and fees taken off every trade. A setup is only offered when it has " +
-                        at least 20 trades AND a positive expectancy here — past results still don't guarantee " +
-                        "future ones. Analysed ${formatClock(st.at)}.",
+                        "at least ${Ranker.MIN_TRADES} trades AND a positive expectancy here — past results still " +
+                        "don't guarantee future ones. Analysed ${formatClock(st.at)}.",
                 )
             }
         }

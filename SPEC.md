@@ -130,6 +130,13 @@ values *and* its trailing/warm-up invariants, FVG geometry, swing stop). Referen
 implementations of the MT5/published formulas over the same synthetic tape, so a drift on either side
 fails the build.
 
+**Local pre-push guard:** `app/` and `data/` need the Android SDK, which the phone does not have, so
+before a push that touches them the phone runs `tools/kt_scan.py` — it strips comments, normal strings,
+raw strings, char literals and backtick names, then checks every bracket and quote in every Kotlin
+file (~0.3 s). It is not a compiler; it exists to catch the one failure mode this workflow actually
+produced (a lost opening quote inside a concatenated string, which cost a CI round-trip while shipping
+v1.8.0). Its own self-test is a deliberately broken file that it must flag.
+
 ---
 
 ## 6. Market condition engine
