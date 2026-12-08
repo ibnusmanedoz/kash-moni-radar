@@ -112,11 +112,12 @@ cached key: `RADAR_KEYSTORE_BASE64`, `RADAR_KEYSTORE_PASSWORD`, `RADAR_KEY_ALIAS
 |---|---|---|
 | M0 | Spec, strategy catalog, identity, icon set | ✅ done |
 | M1 | Gradle skeleton + CI shipping a signed APK | ✅ done (build #2 green, 14 parity tests passing) |
-| M2 | `core` indicators + MT5 parity tests | ✅ RSI, ATR, MAs, Stochastic, MACD, ADX/±DI, Bollinger, SuperTrend — 20 parity tests |
-| M3 | Feeds + candles + condition engine | ✅ Binance spot/futures + Deriv (forex, metals, synthetics) live; 29 condition types, AND/OR |
+| M2 | `core` indicators + MT5 parity tests | ✅ RSI, ATR, MAs (EMA/SMA/SMMA/LWMA), Stochastic, MACD, ADX/±DI, Bollinger, VWAP, SuperTrend, FVG geometry, swing stop — 30 parity tests |
+| M3 | Feeds + candles + condition engine | ✅ Binance spot/futures + Deriv (forex, metals, synthetics) live; 33 condition types, AND/OR |
 | M4 | Alerts + notifications + background service | ✅ on-close / intra-candle, once-per-bar, one-shot, cooldown, boot restart, journal |
 | v1.5.0 | Stage 2: two-step alerts (`step1` → `step2` within N bars), cross-timeframe confirmations, candle patterns, SuperTrend flip/direction, volume spikes, news pause, A/B/C grading in the live tester | ✅ done |
 | v1.6.0 | Stage 3: **Trade plan** (entry/stop/target in R, position size from your risk %, chase check, alert at the entry), **News calendar** (week's high-impact events, which alerts pause, live window), **Backup & restore** (alerts + settings JSON, journal CSV) — all under Settings › Tools | ✅ done |
 | v1.7.0 | Honesty pass: **DST-aware sessions** (London/NY follow the real exchange clocks), **`trend_unknown` instead of a fake "ranging"** when the data can't be read, trend **strength/maturity/age**, the **squeeze** and **erratic** tags, three new conditions — `trend is up/down/ranging`, `volatility is …`, `squeeze` — plus the composite **trend shift** (new extreme + SuperTrend flip + ADX), and an **evidence gate** so only setups with ≥20 trades and positive expectancy after costs are recommended | ✅ done |
+| docs + parity | No app-code change: **SPEC §5 / §7.1 / §9.2 rewritten to match the shipped code** (VWAP is UTC-day anchored and equal-weight when the feed has no volume, there is no pivot module, the `pullback-ema` rule has no ADX/zone/htf gate, the condition table now lists all 33 `@SerialName`s) and the **parity gate extended** to VWAP (day reset, volume weighting, server offset), SMMA, LWMA, Supertrend, FVG geometry and the swing stop — 72 core tests. **§17.1** now carries the full plan for "Scan markets" (S5), still not approved to build | ✅ done |
 | M5 | Strategy catalog + backtester + Decide screen | ✅ done |
 | M6 | Journal + polish + release | ⏳ "I took it" journaling and the v1.0.0 tag left |

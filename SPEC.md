@@ -113,13 +113,22 @@ Each has a **Use MT5 defaults** flag (ON by default) exposed in the alert builde
 | **ADX / +DI / −DI** | period 14 | MT5 **iADX** (not iADXWilder): per-bar DI = 100·DM/TR, then EMA(14) of +DI/−DI, DX, EMA(14) of DX; NaN for the first 2·period bars |
 | **ATR** | period 14 | Wilder TR smoothing (not SMA) |
 | **Bollinger Bands** | period 20, shift 0, deviation 2, Close | **SMA** basis (MT5 uses SMA, not EMA), bands = basis ± 2·σ (population σ) |
-| **EMA / SMA** | any period | Standard; EMA seeded with SMA |
-| **VWAP** | session | Anchored to the *session* start (server-time aware) |
-| **Pivots / swings** | fractal-style | N-bar left/right pivot (default 3/3) used for structural stops |
-| **Fair Value Gaps** | 3-candle | candle1.high < candle3.low (bullish gap) / candle1.low > candle3.high (bearish), minimum gap = `0.25 × ATR` |
+| **EMA / SMA** | any period | Standard; EMA seeded with SMA. `SMMA` (Wilder RMA, α = 1/n — the same recursion RSI/ATR/ADX use) and `LWMA` (weights 1…n, newest heaviest) also live in `MovingAverage` and are parity-tested, but the alert builder's MA conditions only expose `SMA`/`EMA` (`MaKind`) |
+| **VWAP** | session | **UTC-day anchored, not exchange-session anchored**: price = typical `(H+L+C)/3`, weight = bar volume, running Σ(pv)/Σv, reset at every UTC-day boundary (`Vwap.compute(s, offsetMinutes)` shifts the day for a broker server). Feeds that carry no volume (all Deriv forex / metals / synthetics candles) let every bar weigh 1, so there it is a *time-weighted* average — the day's fair value, but not the exchange's volume VWAP. Anchoring to the 08:00 exchange opens is **not built** |
+| **Pivots / swings** | fractal-style — **not built** | There is no pivot module. Structural stops use `TradePlan.swingStop` = the extreme of the last `lookback` bars (default 10) ∓ `0.2 × ATR` (default). That is a rolling extreme, not a left/right-confirmed 3/3 fractal; a real `Swings` helper is deferred (§17) |
+| **Fair Value Gaps** | 3-candle | Bullish `candle[k−2].high < candle[k].low` (mirror for bearish) with `gap ≥ minAtr × ATR` (default `0.25`), **and** in `fvg_retrace` the gap must still be unfilled: the current bar dips into it and closes back out of its far side |
+| **Supertrend** | period 10, factor 3.0 | MT5 ships **no** Supertrend, so there is nothing to match — this is the common TradingView/EA version: bands `hl2 ± factor × ATR(period)` (Wilder ATR, so the input stays MT5-consistent), each band only allowed to tighten while price stays on its side, flip when a close crosses the opposite band. **Seeding:** direction is +1 from the first bar where ATR is defined; a cold series has no history before that bar, so the first direction is arbitrary by construction |
 
 Warm-up: an indicator is only reported once it has `period + buffer` candles. The UI shows
 `warming up (37/50)` instead of a wrong number.
+
+**Parity gate — which test covers what:** `Mt5ParityTest` (RSI, ATR, EMA/SMA, applied price, series
+helpers, crossings), `Mt5ParityExtendedTest` (Stochastic, MACD, ADX, Bollinger) and
+`Mt5ParityExtrasTest` (VWAP day reset + volume weighting + server offset, SMMA, LWMA, Supertrend
+values *and* its trailing/warm-up invariants, FVG geometry, swing stop). Reference values come from
+`tools/gen_reference_values.py`, `…_extended.py` and `…_extras.py` — independent Python
+implementations of the MT5/published formulas over the same synthetic tape, so a drift on either side
+fails the build.
 
 ---
 
@@ -133,7 +142,8 @@ trend      : trending_up | ranging | trending_down | trend_unknown   (ADX 14 + E
              maturity: early_trend (ADX still rising) | mature_trend (ADX rolling over)
 volatility : quiet | normal | wild                        (ATR14 vs SMA(ATR,50): <0.7 / 0.7-1.5 / >1.5)
              compression = quiet ATR *and* a 20-bar span inside 3×ATR (the pre-breakout squeeze)
-             erratic     = ATR14 > 2× its average — treat readings with suspicion
+             erratic     = ATR14 > 2× its average — a FLAG on the state (shown as a pill), not a
+                           volatility bucket: `volatility is …` only accepts quiet/normal/wild
 session    : asian | london | ny | late                   (exchange clocks, DST-aware — see below)
 htf_bias   : htf_up | htf_neutral | htf_down              (4× the selected timeframe, EMA20/50)
 btc_filter : btc_up | btc_flat | btc_down                 (crypto only, BTC 4h)
@@ -190,21 +200,31 @@ Machine-readable copy: [`spec/strategies.json`](spec/strategies.json).
 - **Cooldown** — after any alert fires on a symbol, the same strategy is muted on that symbol for
   one full trend-timeframe candle.
 
-### 7.1 Your core continuation setup (strategy #1, canonical form)
+### 7.1 Your core continuation setup (strategy #1: `pullback-ema`)
 
 > **Pullback EMA** — trade continuations after a retracement.
 
-**Long:**
-1. Trend TF (1h): `EMA20 > EMA50` and both rising, `ADX14 ≥ 20`.
-2. Entry TF (5m): price pulls back into the `EMA20–EMA50` zone (or touches `EMA20` in strong trend).
-3. `Stochastic(14,3,3)` `%K` reaches `< 20` and turns back up; `%K` crosses `%D`.
-4. Trigger: bullish close back above `EMA20` (or a bullish engulfing / pin close).
-5. Stop: swing low − `0.5 × ATR14`; Target: `1.5R–2R` (or `ema50`/prior swing).
-6. Invalidate if price closes below `EMA50` or `htf_bias` flips.
+**What the app actually runs** (`Strategies.kt`, `id = "pullback-ema"`) — every rule below is evaluated
+on the **same series the alert is attached to**; there is no separate higher-timeframe pass in the code:
 
-**Short:** exact mirror (`EMA20 < EMA50` falling, stoch `> 80` turning down, close back below EMA20).
+| | Rule as implemented |
+|---|---|
+| Long entry | `EMA20 > EMA50` (`MaCompare(20, 50, GREATER)`) **and** `Stochastic(14,3,3)` `%K` crosses back above `%D` while `%K` is still below 20 (`StochCross(ABOVE, zone = 20)`) |
+| Short entry | `EMA20 < EMA50` **and** `%K` crosses below `%D` from above 80 (`StochCross(BELOW, zone = 20)`) |
+| Stop | `1.5 × ATR(14)` from entry (`stopAtr = 1.5`) — ATR, not a swing level |
+| Target | `2.0 ×` the risk (`targetR = 2.0`), i.e. 2R |
+| Time-out | closed at market after `maxBars = 48` bars |
+| Guards | `btc_filter`, `session in [london, ny]`, `volatility != wild` — picker/alert toggles, not part of the entry rule. The strategy's *metadata* also declares entry timeframes (M5/M15) and a "trend TF" (H1) used by the picker's likes/avoids, not by the rule itself |
 
-Optional filters (toggles): `btc_filter`, `session in [london, ny]`, `volatility != wild`.
+**Not implemented** (the idealised form this section used to describe — listed so the gap is visible
+rather than implied):
+- an `ADX14 ≥ 20` confirmation on the entry series,
+- "price pulls back *into* the `EMA20–EMA50` zone" — the only MA test is the 20/50 ordering,
+- the "close back above `EMA20`" trigger (the `%K`/`%D` cross is the trigger),
+- invalidation on an `htf_bias` flip,
+- a swing-low stop (`TradePlan.swingStop` exists for manual trade plans; this strategy uses ATR).
+
+Short is the exact mirror of the long rule.
 
 ---
 
@@ -273,20 +293,52 @@ Offline: picker falls back to the likes/avoids score only and clearly badges
 
 ### 9.2 Condition vocabulary
 
-```
-RSI(14)               crosses_above 30 | crosses_below 70 | above 55 | below 45 | < 30 | > 70
-Stochastic(14,3,3)    %K crosses_above %D | %K crosses_below %D | %K < 20 | %K > 80
-MACD(12,26,9)         line crosses_signal up/down | hist crosses_zero | hist > 0
-ADX(14)               above 20 | above 25 | falls_below 20 | +DI crosses_above −DI
-ATR(14)               > 1.5 × SMA(ATR,50) | ratio bucket
-Bollinger(20,2)       close crosses_above upper | close crosses_below lower | close crosses_above/below basis | bandwidth < x
-EMA(p)                close crosses_above/below ema | ema_fast crosses_above/below ema_slow
-VWAP                  close crosses_above/below vwap
-Level                 price crosses_above/below <value> | touches | distance ≤ x·ATR
-Pattern               engulfing | pin | inside_bar | 3-candle FVG (size ≥ 0.25 ATR)
-Session/Regime        session is london | trend is up | down | ranging | unknown | volatility quiet/normal/wild
-                      squeeze (compression) | new N-bar high/low + Supertrend flip + ADX (trend shift)
-```
+This is the **shipped** vocabulary — `core/…/alert/Condition.kt`, one `@SerialName` per row (that
+string is what your saved alerts store, so names never drift). Defaults are the MT5 defaults.
+
+| Family | `@SerialName` | Condition (defaults) | Notes |
+|---|---|---|---|
+| Price | `price_cross` | level, `crosses above` / `crosses below` | |
+| | `price_compare` | level, `is above` / `is below` | |
+| | `price_touch` | level, `touches` | distance-to-level in ATR is **not** a condition |
+| | `range_break` | `N` = 20, `crosses above/below` the N-bar high/low | |
+| RSI | `rsi_cross` | 14, `crosses_above 30` / `crosses_below 70` | |
+| | `rsi_compare` | 14, `< 30` / `> 70` / `above 55` / `below 45` | |
+| Stochastic | `stoch_cross` | 14/3/3, `%K crosses %D`, optional `zone` (e.g. `< 20`, `> 80`) | the strategy trigger uses `zone = 20` |
+| | `stoch_compare` | 14/3/3, `%K` or `%D`, `is above` / `is below` a level | |
+| MACD | `macd_signal_cross` | 12/26/9, line `crosses above/below` signal | signal = SMA(9), iMACD |
+| | `macd_zero_cross` | 12/26/9, line `crosses above/below` zero | |
+| | `macd_hist_cross` | 12/26/9, histogram `crosses above/below` **zero** | |
+| | `macd_hist_compare` | 12/26/9, histogram `>` / `<` a level | |
+| | `macd_hist_turn` | 12/26/9, histogram turns bullish / bearish | |
+| Moving averages | `ma_cross` | `SMA`/`EMA` (`MaKind`), 20 vs 50, `fast crosses above/below slow` | `SMMA`/`LWMA` are implemented and tested but not selectable here |
+| | `ma_compare` | as above, `fast is above/below slow` | the `pullback-ema` entry rule |
+| | `price_ma_cross` | period 20, price `crosses above/below` the MA | |
+| | `price_ma_compare` | period 20, price `is above/below` the MA | |
+| VWAP | `vwap_cross` | price `crosses above/below` the UTC-day VWAP (§5) | |
+| Bollinger | `bollinger_cross` | 20 / 2.0, band = upper / basis / lower, `crosses above/below` | bandwidth-as-a-condition is **not** built — use `compression` instead |
+| ADX / DI | `adx_compare` | 14, `above 25` / `below 20` / `falls_below 20` | |
+| | `di_cross` | 14, `+DI crosses above/below −DI` | |
+| Volatility | `atr_ratio_compare` | `ATR(14) ÷ SMA(ATR, 50)` `>` / `<` a level (default 1.5) | |
+| | `volatility_is` | `quiet` / `normal` / `wild` (`VolTag`) from the condition engine (§6) | `erratic` (ATR14 > 2× its average) is a **flag** on the market state, surfaced as a pill — it is not selectable here |
+| | `compression` | squeeze: 20-bar range inside `3 × ATR` **and** `ATR(14) < 0.7 × SMA(ATR, 20)` | |
+| Trend | `trend_is` | `up` / `down` / `ranging` / `unknown` (`TrendTag`), with `minAdx` (default 20) | `unknown` = data unreadable, never a fake `ranging` |
+| | `trend_shift` | new N-bar extreme (20) **and** Supertrend(10, 3.0) flip within 5 bars **and** `ADX ≥ 20` | the composite "reversal" condition |
+| Supertrend | `supertrend_flip` | 10, 3.0, flips to bullish / bearish | |
+| | `supertrend_dir` | 10, 3.0, direction is bullish / bearish | |
+| Candles | `candle_pattern` | bullish / bearish × `any`, engulfing, pin bar, morning/evening star, strong close | three-candle FVG is its own condition, not a pattern |
+| | `fvg_retrace` | side, `lookback` 20, `minAtr` 0.25 | unfilled gap + retrace into it (§5) |
+| Volume | `volume_spike` | `volume ≥ 2 ×` its 20-bar average | no volume → never fires (Deriv forex/metals) |
+| Session / news | `session_is` | London / NY / Asian, multi-select (default London **or** NY), DST-aware (§6) | |
+| | `news_near` | window around a high-impact event: `beforeMin` 0, `afterMin` 30 | pauses alerts; needs the news calendar |
+
+- Every numeric parameter is editable with an **`MT5` chip** that resets it to the MT5 default.
+- Groups: `(A AND B) OR (C AND D)` supported, 2 levels deep max (keeps UI sane).
+- **Test on last 500 candles** → list of hypothetical fires with time/price, plus what would have
+  happened at 1R / 2R / 3R and whether the strategy's stop was hit first. No guessing: same engine.
+- Anything a row above does *not* claim is not implemented — notably `inside_bar` patterns,
+  "distance ≤ x·ATR" price levels, Bollinger bandwidth conditions and a standalone pivot/swing
+  condition.
 
 - Every numeric parameter is editable with an **`MT5` chip** that resets it to the MT5 default.
 - Groups: `(A AND B) OR (C AND D)` supported, 2 levels deep max (keeps UI sane).
@@ -440,13 +492,15 @@ kashmoni-radar/
 | # | Deliverable | Done when | State |
 |---|---|---|---|
 | **M1** | Repo + skeleton + CI | public repo builds a debug APK (empty Compose shell) | ✅ **done** — build #2 green, APK published to the `latest` release; `:core` already carries the SMA/EMA/SMMA/LWMA + RSI + ATR parity gate (14 tests) |
-| **M2** | `core` indicators + parity tests | RSI/Stoch/MACD/ADX/ATR/BB match MT5 reference tables | ✅ **done** — RSI(Wilder), Stoch 14/3/3, MACD(SMA signal), ADX, ATR, BB 20/2, EMA/SMA/SMMA/LWMA, VWAP, SuperTrend + candle patterns, all against the reference tables in `:core:test` |
+| **M2** | `core` indicators + parity tests | RSI/Stoch/MACD/ADX/ATR/BB match MT5 reference tables | ✅ **done** — RSI(Wilder), Stoch 14/3/3, MACD(SMA signal), ADX, ATR, BB 20/2, EMA/SMA/SMMA/LWMA, VWAP, SuperTrend + candle patterns, all against the reference tables in `:core:test` (72 tests; parity gate now also covers VWAP, SMMA/LWMA, Supertrend, FVG geometry and the swing stop — `Mt5ParityExtrasTest`, §5) |
 | **M3** | Feeds + candles + condition engine | live candles from Binance + Deriv on screen with correct condition tags | ✅ **done** — Binance spot/futures (DNS fallback + OKX), Deriv over one shared socket, metals feed, quote cache so Markets paints instantly |
 | **M4** | Alerts (price + indicator + manual combo) + notifications + service | an alert fires on candle close with the phone locked | ✅ **done** — condition builder (30+ conditions), on-close / intra-candle, alarm-style full-screen ring over the lock screen, quiet hours, re-rings, Telegram copy, BUY/SELL vibration, BTC-flip guard |
 | **M5** | Strategy catalog + backtester + Decide screen | top-3 recommendation with backtest table on live data | ✅ **done** — 14 strategies (long+short), market state, cost-aware backtester, ranker, Decide + Strategies tabs, "use strategy" → prefilled alert |
-| **M6** | Journal + "I took it" + polish + release | signed release + v1.0.0 tag | 🔄 **mostly** — journal logs every fire with its grade and the conditions that were true; rolling release APK on `latest` (v1.6.0). Left: "I took it" journaling and the v1.0.0 tag |
+| **M6** | Journal + "I took it" + polish + release | signed release + v1.0.0 tag | 🔄 **mostly** — journal logs every fire with its grade and the conditions that were true; rolling release APK on `latest` (v1.7.0). Left: "I took it" journaling and the v1.0.0 tag |
 | **S2** | Stage 2 alerts | two-step, multi-timeframe and pattern/momentum alerts that grade themselves | ✅ **done** — two-step rules, confirmations on other timeframes, candle patterns, SuperTrend (flip/direction), volume spikes, news pause window, A/B/C grading on every fire |
 | **S3** | Trade plan, calendar & backup | stop/target/size from your risk %, calendar screen, backup/restore | ✅ **done (v1.6.0)** — `TradePlan` + the Trade plan screen (entry/stop/target in R, position size, "don't chase" check, one-tap alert at the entry), News calendar screen (week's events, which alerts pause, live window), Backup & restore screen (alerts + settings JSON, journal CSV). Engines: `TradePlan`, `NewsCalendar` + ForexFactory `NewsFeed`, `Backup` |
+| **S4** | Honesty pass | the app stops over-claiming: no fake `ranging`, real session clocks, evidence-gated recommendations | ✅ **done (v1.7.0)** — DST-aware `Session` (London/NY exchange clocks, Asian fixed UTC), `TrendTag.UNKNOWN` + strength/maturity/age + compression, the `erratic` flag, `trend is …` / `volatility is …` / `squeeze` / composite `trend shift` conditions, `Ranker` evidence gate (`MIN_TRADES = 20` + positive expectancy before a setup is *recommended*), UNKNOWN/evidence pills on Decide. Ships with the docs + parity addendum: §5/§7.1/§9.2 rewritten to match the code, parity gate extended to VWAP/SMMA/LWMA/Supertrend/FVG/swing stop (72 core tests) |
+| **S5** | **Scan markets** (one strategy × many markets) | the inverse of Decide: pick one strategy, rank every market by measured behaviour *and* by whether its live state fits — with the selection-bias and request-budget guards | 📋 **planned, not approved** — full design in **§17.1** (inputs, `ScanEngine` API, ranking rules, `expectedByChance`, request budget, screen sketch, 7 acceptance criteria) |
 
 ### Signing (decided in M1)
 
@@ -468,14 +522,161 @@ installs straight over the previous one, with no secret material in the repo.
 - Parabolic SAR and Ichimoku: parity tables first, then as conditions.
 - Cloud backup of alerts/journal, multi-device sync.
 - Watch list auto-scans → "notify me when ANY symbol has a top-fit strategy".
-- **One strategy × many markets** (the inverse of the Decide screen): pick a strategy and see which
-  symbols suit it right now. Needs a scan loop over the watch list with the same evidence gate per
-  symbol, and a result table — deliberately not built yet.
+- **One strategy × many markets** — the inverse of the Decide screen: name one strategy, rank many
+  symbols by how it actually behaves there and by whether the market's *current* state suits it.
+  Planned in full as **§17.1**; deliberately not built yet.
+- A real **`Swings` / pivot module** (N-bar left/right fractal, default 3/3): §5 ships only the
+  rolling-extreme `TradePlan.swingStop`, and §9.2 has no standalone swing condition.
 - **Walk-forward / out-of-sample validation.** With ~1000 bars per request the app can validate a rule
   set, but it cannot honestly split it into a training and a hold-out period (let alone several folds),
   and it has no years of history to do it with. Cheaper 80%: bucket the existing backtest trades by the
   market state at entry, so at least the per-regime picture comes from one honest sample. Building real
   walk-forward would turn an alerts app into a research platform — deferred on purpose.
+
+## 17.1 Planned stage S5 — **Scan markets** (one strategy × many markets)
+
+**Status: planned, not approved to build.** Design below is meant to be buildable as-is; the user
+has not yet said go (standing rule: discuss first).
+
+### What it is — and what it must never look like
+
+Decide answers "which strategy suits *this* symbol right now". Scan answers the inverse:
+"**I have decided to trade this one strategy — which markets suit *it* right now, and how has it
+actually behaved there?**" It stays alerts-only (no orders, no keys, §18.1). It is a screening tool,
+so every screen state has to make the sample size impossible to miss: this feature is where
+selection bias would do the most damage, because the natural human reading of a sorted table is
+"top row = the best market".
+
+### Where it lives
+
+Settings › Tools › **Scan markets**, plus a **"Scan with this strategy"** button in the strategy
+detail sheet on the Strategies tab. Result screen is its own route (it is a table, not a pill list).
+
+### Inputs (5, all defaulted)
+
+| Input | Default | Options / limits |
+|---|---|---|
+| Strategy | the one you came from, else `pullback-ema` | one of the 14 in `Strategies.all` |
+| Entry timeframe | app's current TF for that symbol class | only the strategy's own `entryTf` list — the rules were written for those |
+| Scope | **My watch list** | watch list · Markets-visible favourites · all symbols of the strategy's `markets` classes (hard cap **40**) |
+| Bars | 1000 | 500 (fast) · 1000 · 2000 (slow) — history depth is the honest limit of the whole exercise |
+| Options | fits-now first **on**, validated-only **on** | plus "cached only" (zero requests) and "include shorts/longs" display filter |
+
+### Core API (JVM-testable, no Android, no network)
+
+```kotlin
+data class ScanRequest(
+    val strategyId: String,
+    val timeframe: Timeframe,
+    val bars: Int = 1000,
+    val minTrades: Int = Ranker.MIN_TRADES,     // one source of truth with the Decide screen
+)
+
+data class ScanRow(
+    val symbol: String,
+    val marketClass: MarketClass,
+    val trades: Int,
+    val wins: Int,
+    val winRate: Double,
+    val expectancyR: Double,      // mean R after costs, from Backtester — same money math as Decide
+    val totalR: Double,
+    val profitFactor: Double?,    // null = no losing trade in the sample (never print "∞" bare)
+    val maxDrawdownR: Double,
+    val evidence: Ranker.Evidence,// THIN / NEGATIVE / OK / UNKNOWN
+    val fitsNow: Boolean,         // live state satisfies the strategy's likes/avoids
+    val state: MarketState?,      // for the tag line under the symbol
+    val error: String?,           // skip reason: no data · too few bars · feed error · unsupported
+)
+
+data class ScanResult(
+    val request: ScanRequest,
+    val rows: List<ScanRow>,
+    val tested: Int,
+    val usable: Int,              // symbols that produced a usable series
+    val skipped: Int,
+    val expectedByChance: Double, // usable × P(a profitable-looking sample by luck alone)
+    val cancelled: Boolean = false,
+)
+
+object ScanEngine {
+    /**
+     * Sequential by design (request budget, below). [load] is injected: the app passes the feed,
+     * tests pass fixtures, so the whole engine is unit-testable. [onProgress] streams rows to the UI.
+     */
+    suspend fun scan(
+        request: ScanRequest,
+        symbols: List<Pair<String, MarketClass>>,
+        load: suspend (symbol: String, tf: Timeframe, bars: Int) -> CandleSeries?,
+        onProgress: (done: Int, total: Int, row: ScanRow) -> Unit = { _, _, _ -> },
+    ): ScanResult
+}
+```
+
+- Reuses `Backtester.run` with the strategy's **fixed default exit** (`stopAtr`, `targetR`,
+  `maxBars`) for every symbol, so rows are comparable. **No per-symbol stop tuning** — that would
+  curve-fit the screener itself, which is the one thing this feature must not do.
+- Reuses `Ranker.Evidence`/`MIN_TRADES` so Scan and Decide cannot disagree about "enough evidence".
+- `fitsNow` comes from the live `MarketState` + the strategy's `likes`/`avoids`, **not** from the
+  backtest: "fits now" is a state claim, "expectancyR" is a history claim, and they are shown
+  separately precisely so they can contradict each other.
+- Cancellable: a coroutine job; leaving the screen cancels it and returning rows are kept.
+
+### Ranking rules (order matters — this is the anti-hype part)
+
+1. `fitsNow = true` first, then validated samples (`trades ≥ minTrades && expectancyR > 0`), then the rest.
+2. Sort by `expectancyR` **only among rows with ≥ `minTrades`**; `THIN` rows always sit at the end
+   with their mean R still visible but greyed, so a 3-trade fluke can never top the table.
+3. The header always states `tested / usable / enough-trades` and the strategy × timeframe. There is
+   no screen state that shows one "best market" without its trade count.
+4. Print `expectedByChance`: at ~40 markets, a 20-trade sample and a near-coin-flip hit rate, roughly
+   1–2 markets will look profitable on noise alone → "by luck alone ≈ X of Y markets would look
+   profitable at this sample size".
+5. `profitFactor = null` renders as `—*` with "no losing trade in this sample — that is not proof of
+   an edge".
+6. Drawdown in R (never a bare %), and expectancy is the primary sort key rather than win rate.
+
+### Request budget (why this is staged, not free)
+
+A cold 40 × 1000-bar sweep is 40 history fetches plus live subscriptions — the largest request
+budget in the app. Rules:
+
+- strictly **sequential**, one symbol at a time, small delay after a failure;
+- **skip-on-error**, never retry inside a scan (an errored symbol becomes a row with `error`);
+- use the quote/history **cache first**: if a symbol already holds ≥ `bars` bars, do not re-request;
+- **"Cached only"** toggle = a zero-request scan over what the app already has;
+- hard caps: ≤ 40 symbols, ≤ 2000 bars; refuses to start if a scan is already running;
+- on mobile data: **one** confirmation dialog with the symbol count before a cold sweep (max once per session);
+- progress UI `12/40 · EURUSD` with Cancel; rows stream in so stopping early keeps the finished ones.
+
+### Screen sketch (Material 3, dark-first)
+
+- Header: strategy + entry TF + a `Change` chip (reopens the inputs) + the honesty line
+  (`40 tested · 37 usable · 9 with ≥20 trades · by luck ≈ 1–2`).
+- Table columns: `symbol | now (state tag) | trades | win% | exp R | total R | PF | max DD | fits now`.
+  Tapping a row opens that symbol's Decide view with this strategy pinned.
+- Colour: validated positive expectancy neutral-positive; thin grey; negative grey-red. "Fits now" is
+  a small dot on the left edge, never a loud badge.
+- Footer: "Same fixed exit as the alert preset (1.5 × ATR stop · 2R target · 48-bar timeout).
+  A starting point, not a signal."
+- Empty/error states: "no symbol has enough history at this timeframe yet", "feed offline — showing
+  cached rows only".
+
+### Acceptance criteria (all checkable in `:core:test`, except the review-only #7)
+
+1. Ranking on fixtures: fits-now first, thin samples last; `expectancyR` equals the `Backtester`'s
+   mean R for the same series (parity between the two code paths).
+2. A symbol with fewer than `maxBars + warm-up` bars becomes a skipped row with a reason — never a
+   `0 trades / 0.00 R` claim.
+3. Cancelling mid-scan returns the finished rows with `cancelled = true` and changes nothing else.
+4. `expectedByChance` rises with the number of usable symbols and falls with sample size.
+5. With "cached only" on, the scan issues **zero** requests (asserted with a counting fake loader).
+6. Determinism: two runs over the same fixtures give identical rows in identical order.
+7. (Review) No UI state exists that shows a top market without its trade count and the tested/usable line.
+
+**Effort:** `ScanEngine` + tests ≈ one session; screen + wiring ≈ one session; no data-layer changes
+(the feeds already expose history + live candles).
+
+---
 
 ## 18. Decisions taken (recap)
 
