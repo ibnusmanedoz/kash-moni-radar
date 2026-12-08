@@ -1,5 +1,6 @@
 package com.kashmoni.radar.core.alert
 
+import com.kashmoni.radar.core.market.Timeframe
 import com.kashmoni.radar.core.model.CandleSeries
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -35,6 +36,14 @@ data class AppSettings(
     /** Quiet hours (phone's local time): alarms become silent notifications. from == to = off. */
     val quietFromHour: Int = 0,
     val quietToHour: Int = 0,
+    /** News pause window around high-impact events, for alerts that ask for it. */
+    val newsBeforeMin: Int = 15,
+    val newsAfterMin: Int = 15,
+    /** Notify when Bitcoin's 4h trend flips (EMA20 crosses EMA50). */
+    val btcFlipAlert: Boolean = false,
+    /** Trade-plan calculator: account balance and risk per trade. */
+    val balance: Double = 0.0,
+    val riskPct: Double = 1.0,
 ) {
     val telegramOn: Boolean get() = telegramToken.isNotBlank() && telegramChatId.isNotBlank()
 
@@ -70,11 +79,39 @@ data class AlertRule(
     val direction: AlertDirection = AlertDirection.NONE,
     /** Ring like an alarm (full screen, alarm sound until stopped). Off = a normal notification. */
     val ring: Boolean = true,
+    /** Must also hold on the last CLOSED bar of other timeframes (multi-timeframe confirmation). */
+    val confirm: List<TfCondition> = emptyList(),
+    /** Two-step alert: when not empty, [conditions] is step 1 and these must ALL hold within [step2WithinBars] bars after it. */
+    val step2: List<Condition> = emptyList(),
+    val step2WithinBars: Int = 12,
+    /** Only fire when the signal grades at least this well (null = any grade). */
+    val minGrade: Grade? = null,
+    /** Stay silent around high-impact news for this symbol's currencies (window in settings). */
+    val newsPause: Boolean = false,
 ) {
-    fun summary(): String {
+    fun step1Summary(): String {
         val joiner = if (match == Match.ALL) " AND " else " OR "
         return conditions.joinToString(joiner) { it.describe() }
     }
+
+    fun summary(): String = buildString {
+        append(step1Summary())
+        if (step2.isNotEmpty()) append(" → then within $step2WithinBars bars: ").append(step2.joinToString(" AND ") { it.describe() })
+        confirm.forEach { append(" · ").append(it.describe()) }
+    }
+}
+
+/** A condition checked on another timeframe's last closed bar. */
+@Serializable
+data class TfCondition(val timeframeMin: Int, val condition: Condition) {
+    fun describe(): String = "[" + Timeframe.of(timeframeMin).label + "] " + condition.describe()
+}
+
+/** Signal quality: A = most confirmations agree, C = few. */
+@Serializable
+enum class Grade { A, B, C;
+    /** A.atLeast(B) == true. */
+    fun atLeast(min: Grade): Boolean = ordinal <= min.ordinal
 }
 
 /** One time an alert fired — the journal entry. */
@@ -90,6 +127,8 @@ data class FireEvent(
     val firedAt: Long,
     val price: Double,
     val details: List<String>,
+    val grade: Grade? = null,
+    val gradeNotes: List<String> = emptyList(),
 )
 
 object AlertEvaluator {
@@ -100,6 +139,8 @@ object AlertEvaluator {
         val price: Double,
         /** Description of every condition and whether it held, e.g. "✓ RSI(14) crosses below 30". */
         val checks: List<Pair<String, Boolean>>,
+        /** The bars the rule was judged on (closed bars for on-close alerts) — used for grading. */
+        val series: CandleSeries? = null,
     ) {
         val firedDetails: List<String> get() = checks.filter { it.second }.map { it.first }
     }
@@ -114,25 +155,50 @@ object AlertEvaluator {
         return CandleSeries(series.symbol, series.timeframeMinutes, series.candles.filter { it.timeSec + tf <= nowSec })
     }
 
-    /** Evaluates the rule's conditions without any de-duplication — used by "Test now". */
-    fun check(rule: AlertRule, series: CandleSeries, nowSec: Long): Outcome? {
+    /**
+     * Evaluates the rule without any de-duplication — used by "Test now" and by [evaluate].
+     * [others] holds candles of the confirmation timeframes (key = minutes).
+     */
+    fun check(rule: AlertRule, series: CandleSeries, nowSec: Long, others: Map<Int, CandleSeries> = emptyMap()): Outcome? {
         val s = if (rule.trigger == Trigger.ON_CLOSE) closedBars(series, nowSec) else series
         if (s.size < 2 || rule.conditions.isEmpty()) return null
         val i = s.size - 1
-        val checks = rule.conditions.map { it.describe() to it.test(s, i) }
-        val fired = if (rule.match == Match.ALL) checks.all { it.second } else checks.any { it.second }
-        return Outcome(fired, s.candles[i].timeSec, s.candles[i].close, checks)
+        val checks = ArrayList<Pair<String, Boolean>>()
+        val core: Boolean
+        if (rule.step2.isEmpty()) {
+            rule.conditions.forEach { checks += it.describe() to it.test(s, i) }
+            core = if (rule.match == Match.ALL) checks.all { it.second } else checks.any { it.second }
+        } else {
+            val step1 = rule.conditions.map { it.signal(s) }
+            fun step1At(j: Int) = if (rule.match == Match.ALL) step1.all { it[j] } else step1.any { it[j] }
+            val from = maxOf(0, i - maxOf(0, rule.step2WithinBars))
+            // a step-1 event is used once: bars at or before the last fire don't count again
+            val hit = (i downTo from).firstOrNull { s.candles[it].timeSec > rule.lastFiredBar && step1At(it) }
+            val ago = hit?.let { i - it }
+            checks += ("Step 1: " + rule.step1Summary() + (ago?.let { if (it == 0) " (this bar)" else " ($it bars ago)" } ?: " (not in the last ${rule.step2WithinBars} bars)")) to (hit != null)
+            val step2 = rule.step2.map { ("Step 2: " + it.describe()) to it.test(s, i) }
+            checks += step2
+            core = hit != null && step2.all { it.second }
+        }
+        var confirmed = true
+        for (tc in rule.confirm) {
+            val o = others[tc.timeframeMin]?.let { closedBars(it, nowSec) }
+            val ok = o != null && o.size >= 2 && tc.condition.test(o, o.size - 1)
+            checks += (tc.describe() + if (o == null) " (no data)" else "") to ok
+            if (!ok) confirmed = false
+        }
+        return Outcome(core && confirmed, s.candles[i].timeSec, s.candles[i].close, checks, s)
     }
 
     /**
      * What the background engine calls. Returns an outcome only when the alert should fire NOW:
      * enabled, conditions met, not already fired on this bar, outside its cooldown.
      */
-    fun evaluate(rule: AlertRule, series: CandleSeries, nowSec: Long): Outcome? {
+    fun evaluate(rule: AlertRule, series: CandleSeries, nowSec: Long, others: Map<Int, CandleSeries> = emptyMap()): Outcome? {
         if (!rule.enabled) return null
         if (!rule.repeat && rule.fireCount > 0) return null
         if (rule.cooldownMin > 0 && rule.lastFiredAt > 0 && nowSec - rule.lastFiredAt < rule.cooldownMin * 60L) return null
-        val out = check(rule, series, nowSec) ?: return null
+        val out = check(rule, series, nowSec, others) ?: return null
         if (!out.fired) return null
         if (out.barTime == rule.lastFiredBar) return null
         return out

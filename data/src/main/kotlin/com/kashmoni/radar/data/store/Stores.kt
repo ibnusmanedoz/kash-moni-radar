@@ -58,6 +58,12 @@ class AlertStore(file: File) : JsonListStore<AlertRule>(file, AlertRule.serializ
         list.map { if (it.id == id) it.copy(enabled = enabled, fireCount = if (enabled && !it.repeat) 0 else it.fireCount) else it }
     }
 
+    /** Restore from a backup: alerts with the same id are replaced, others added. */
+    fun importAll(rules: List<AlertRule>) = update { list ->
+        val incoming = rules.associateBy { it.id }
+        list.filterNot { it.id in incoming } + rules
+    }
+
     fun enabledCount(): Int = items.value.count { it.enabled }
 }
 

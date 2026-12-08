@@ -40,6 +40,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -59,15 +60,21 @@ import com.kashmoni.radar.core.alert.Band
 import com.kashmoni.radar.core.alert.Compare
 import com.kashmoni.radar.core.alert.Condition
 import com.kashmoni.radar.core.alert.Cross
+import com.kashmoni.radar.core.alert.Grade
+import com.kashmoni.radar.core.alert.Grader
 import com.kashmoni.radar.core.alert.MaKind
 import com.kashmoni.radar.core.alert.Match
 import com.kashmoni.radar.core.alert.Side
 import com.kashmoni.radar.core.market.Session
 import com.kashmoni.radar.core.alert.Snapshot
 import com.kashmoni.radar.core.alert.StochLine
+import com.kashmoni.radar.core.alert.TfCondition
 import com.kashmoni.radar.core.alert.Trigger
+import com.kashmoni.radar.core.indicators.Patterns
 import com.kashmoni.radar.core.market.Instruments
+import com.kashmoni.radar.core.market.MarketClass
 import com.kashmoni.radar.core.market.Timeframe
+import com.kashmoni.radar.core.model.CandleSeries
 import kotlinx.coroutines.launch
 import java.util.UUID
 
@@ -84,9 +91,18 @@ fun newAlert(symbol: String = "BTCUSDT", timeframeMin: Int = 15): AlertRule = Al
 private sealed interface TestState {
     data object Idle : TestState
     data object Running : TestState
-    data class Done(val fired: Boolean, val checks: List<Pair<String, Boolean>>, val snap: Snapshot?, val bar: Long) : TestState
+    data class Done(val fired: Boolean, val checks: List<Pair<String, Boolean>>, val snap: Snapshot?, val bar: Long, val grade: Grader.Result?) : TestState
     data class Failed(val message: String) : TestState
 }
+
+/** Which condition list a dialog is working on. [tfMin] is only used for a confirmation. */
+private enum class Slot { STEP1, STEP2, CONFIRM }
+
+/** Adding a condition to one of the rule's three lists. */
+private data class AddTarget(val slot: Slot, val tfMin: Int = 0)
+
+/** Editing the condition at [index] inside [slot]'s list. */
+private data class EditTarget(val slot: Slot, val index: Int, val condition: Condition)
 
 @Composable
 fun AlertBuilderScreen(initial: AlertRule, onClose: () -> Unit) {
@@ -94,8 +110,9 @@ fun AlertBuilderScreen(initial: AlertRule, onClose: () -> Unit) {
     val scope = rememberCoroutineScope()
     var rule by remember { mutableStateOf(initial) }
     var pickSymbol by remember { mutableStateOf(false) }
-    var addingType by remember { mutableStateOf(false) }
-    var editing by remember { mutableStateOf<Pair<Int, Condition>?>(null) }   // index (-1 = new) to draft
+    var addTarget by remember { mutableStateOf<AddTarget?>(null) }
+    var editing by remember { mutableStateOf<EditTarget?>(null) }
+    var newConfirmTf by remember { mutableStateOf<Int?>(null) }
     var test by remember { mutableStateOf<TestState>(TestState.Idle) }
     var lastPrice by remember { mutableStateOf<Double?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -125,10 +142,32 @@ fun AlertBuilderScreen(initial: AlertRule, onClose: () -> Unit) {
                 val series = Radar.market.candles(inst, rule.timeframeMin, limit = 300)
                 val now = System.currentTimeMillis() / 1000
                 lastPrice = series.last()?.close
-                val out = AlertEvaluator.check(rule, series, now)
+                // Confirmations — and the grade's higher timeframe — need those candles too, exactly like the engine.
+                val others = HashMap<Int, CandleSeries>()
+                for (tf2 in rule.confirm.map { it.timeframeMin }.distinct()) {
+                    val extra = runCatching { Radar.market.candles(inst, tf2, limit = 120, maxAgeSec = 120) }.getOrNull() ?: continue
+                    others[tf2] = extra
+                }
+                val out = AlertEvaluator.check(rule, series, now, others)
                 val closed = if (rule.trigger == Trigger.ON_CLOSE) AlertEvaluator.closedBars(series, now) else series
                 if (out == null) TestState.Failed("Add at least one condition.")
-                else TestState.Done(out.fired, out.checks, Snapshot.of(closed), out.barTime)
+                else {
+                    val judged = out.series ?: closed
+                    val buy = when (rule.direction) {
+                        AlertDirection.BUY -> true
+                        AlertDirection.SELL -> false
+                        AlertDirection.NONE -> judged.last()?.isBullish ?: true
+                    }
+                    val htf = Grader.higherTf(rule.timeframeMin)
+                        ?.let { tf2 -> runCatching { Radar.market.candles(inst, tf2, limit = 300, maxAgeSec = 300) }.getOrNull() }
+                        ?.let { AlertEvaluator.closedBars(it, now) }
+                    val isCrypto = inst.market == MarketClass.CRYPTO_SPOT || inst.market == MarketClass.CRYPTO_FUT
+                    val btc = if (isCrypto && inst.feedSymbol != "BTCUSDT") {
+                        Instruments.resolve("BTCUSDT")
+                            ?.let { b -> runCatching { Radar.market.candles(b, rule.timeframeMin, limit = 120, maxAgeSec = 120) }.getOrNull() }
+                    } else null
+                    TestState.Done(out.fired, out.checks, Snapshot.of(closed), out.barTime, Grader.grade(judged, buy, htf, btc))
+                }
             } catch (e: Exception) {
                 TestState.Failed(e.message ?: "Feed unreachable")
             }
@@ -150,7 +189,8 @@ fun AlertBuilderScreen(initial: AlertRule, onClose: () -> Unit) {
                     val name = rule.name.ifBlank { "${rule.symbol} ${Timeframe.of(rule.timeframeMin).label}" }
                     // Editing what an alert watches re-arms it, so a changed alert can fire on the current bar.
                     val changed = !isNew && (rule.symbol != initial.symbol || rule.timeframeMin != initial.timeframeMin ||
-                        rule.conditions != initial.conditions || rule.trigger != initial.trigger)
+                        rule.conditions != initial.conditions || rule.trigger != initial.trigger ||
+                        rule.confirm != initial.confirm || rule.step2 != initial.step2)
                     val toSave = rule.copy(
                         name = name,
                         symbol = inst!!.symbol,
@@ -203,16 +243,96 @@ fun AlertBuilderScreen(initial: AlertRule, onClose: () -> Unit) {
                             fontSize = 14.sp,
                             modifier = Modifier.weight(1f),
                         )
-                        IconButton(onClick = { editing = index to c }) { Icon(Icons.Filled.Edit, contentDescription = "Edit") }
+                        IconButton(onClick = { editing = EditTarget(Slot.STEP1, index, c) }) { Icon(Icons.Filled.Edit, contentDescription = "Edit") }
                         IconButton(onClick = { rule = rule.copy(conditions = rule.conditions.filterIndexed { i, _ -> i != index }) }) {
                             Icon(Icons.Filled.Delete, contentDescription = "Remove", tint = TextMid)
                         }
                     }
                 }
-                Button(onClick = { addingType = true }) { Text("Add condition") }
+                Button(onClick = { addTarget = AddTarget(Slot.STEP1) }) { Text("Add condition") }
                 if (rule.conditions.size > 1) {
                     Text("Fire when", fontSize = 12.sp, color = TextMid)
                     ChoiceChips(Match.entries, rule.match, { it.label }) { rule = rule.copy(match = it) }
+                }
+            }
+
+            SectionCard(
+                title = "Two-step alert",
+                accent = if (rule.step2.isEmpty()) Color.Unspecified else SignalTeal,
+            ) {
+                Hint(
+                    "Optional. Step 1 alone never rings: the alert fires only when step 2 happens within the next few " +
+                        "bars. Use it for a breakout that must be confirmed, or a level plus a candle pattern.",
+                )
+                if (rule.step2.isEmpty()) {
+                    OutlinedButton(onClick = { addTarget = AddTarget(Slot.STEP2) }) { Text("Add step 2") }
+                } else {
+                    Hint("Step 1 (rings nothing on its own): " + rule.step1Summary())
+                    Text("Step 2 — needs all of these", fontSize = 12.sp, color = TextMid)
+                    rule.step2.forEachIndexed { index, c ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(c.describe(), fontSize = 14.sp, modifier = Modifier.weight(1f))
+                            IconButton(onClick = { editing = EditTarget(Slot.STEP2, index, c) }) { Icon(Icons.Filled.Edit, contentDescription = "Edit") }
+                            IconButton(onClick = { rule = rule.copy(step2 = rule.step2.filterIndexed { i, _ -> i != index }) }) {
+                                Icon(Icons.Filled.Delete, contentDescription = "Remove", tint = TextMid)
+                            }
+                        }
+                    }
+                    OutlinedButton(onClick = { addTarget = AddTarget(Slot.STEP2) }) { Text("Add another step-2 condition") }
+                    IntField(
+                        "Bars allowed after step 1 (12 bars of 5m = 1 h)",
+                        rule.step2WithinBars,
+                        { rule = rule.copy(step2WithinBars = it) },
+                        Modifier.fillMaxWidth(),
+                        min = 1,
+                    )
+                    TextButton(onClick = { rule = rule.copy(step2 = emptyList(), step2WithinBars = 12) }) { Text("Remove step 2") }
+                }
+            }
+
+            SectionCard(
+                title = "Confirm on other timeframes",
+                accent = if (rule.confirm.isEmpty()) Color.Unspecified else SignalTeal,
+            ) {
+                Hint(
+                    "Optional. Each confirmation must also be true on its own timeframe's last closed bar before the " +
+                        "alert rings — e.g. a 5m entry confirmed by the 1h trend. A confirmation never fires by itself.",
+                )
+                rule.confirm.forEachIndexed { index, tc ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(tc.describe(), fontSize = 14.sp, modifier = Modifier.weight(1f))
+                        IconButton(onClick = { editing = EditTarget(Slot.CONFIRM, index, tc.condition) }) { Icon(Icons.Filled.Edit, contentDescription = "Edit") }
+                        IconButton(onClick = { rule = rule.copy(confirm = rule.confirm.filterIndexed { i, _ -> i != index }) }) {
+                            Icon(Icons.Filled.Delete, contentDescription = "Remove", tint = TextMid)
+                        }
+                    }
+                }
+                OutlinedButton(onClick = { newConfirmTf = rule.timeframeMin }) { Text("Add confirmation") }
+                if (rule.confirm.isNotEmpty()) {
+                    Hint("Not every feed carries every timeframe. The test below shows a confirmation it can't load as missing.")
+                }
+            }
+
+            SectionCard(
+                title = "Signal quality & news",
+                accent = if (rule.minGrade == null && !rule.newsPause) Color.Unspecified else RadarGold,
+            ) {
+                Hint(
+                    "Radar grades every signal A / B / C by how many independent things agree with it: the " +
+                        "higher-timeframe trend, a candle pattern, a strong ADX, a volume spike and strength against BTC.",
+                )
+                Text("Only ring from this grade up", fontSize = 12.sp, color = TextMid)
+                ChoiceChips(
+                    listOf<Grade?>(null, Grade.B, Grade.A),
+                    rule.minGrade,
+                    { g -> when (g) { null -> "Any grade"; Grade.A -> "A only"; else -> "B or better" } },
+                ) { rule = rule.copy(minGrade = it) }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Stay silent around high-impact news")
+                        Hint("Held back while a high-impact event for this symbol's currencies is inside the window set in Settings › Market.")
+                    }
+                    Switch(checked = rule.newsPause, onCheckedChange = { rule = rule.copy(newsPause = it) })
                 }
             }
 
@@ -254,6 +374,13 @@ fun AlertBuilderScreen(initial: AlertRule, onClose: () -> Unit) {
                             fontWeight = FontWeight.SemiBold,
                         )
                         Hint("Bar ${formatTime(t.bar)}")
+                        t.grade?.let { g ->
+                            Text(g.line(), color = if (g.grade == Grade.A) OkGreen else TextMid, fontSize = 13.sp)
+                            val min = rule.minGrade
+                            if (min != null && !g.grade.atLeast(min)) {
+                                Text("Held back: your minimum grade is ${min.name}.", color = WarnAmber, fontSize = 12.sp)
+                            }
+                        }
                         t.checks.forEach { (text, ok) ->
                             Text((if (ok) "✓ " else "✗ ") + text, color = if (ok) OkGreen else TextMid, fontSize = 13.sp)
                         }
@@ -276,19 +403,37 @@ fun AlertBuilderScreen(initial: AlertRule, onClose: () -> Unit) {
             onDismiss = { pickSymbol = false },
         )
     }
-    if (addingType) {
+    addTarget?.let { target ->
         ConditionTypePicker(
-            onPick = { c -> addingType = false; editing = -1 to withPrice(c, lastPrice) },
-            onDismiss = { addingType = false },
+            onPick = { c ->
+                val draft = withPrice(c, lastPrice)
+                rule = when (target.slot) {
+                    Slot.STEP1 -> rule.copy(conditions = rule.conditions + draft)
+                    Slot.STEP2 -> rule.copy(step2 = rule.step2 + draft)
+                    Slot.CONFIRM -> rule.copy(confirm = (rule.confirm + TfCondition(target.tfMin, draft)).sortedBy { it.timeframeMin })
+                }
+                addTarget = null
+                test = TestState.Idle
+            },
+            onDismiss = { addTarget = null },
         )
     }
-    editing?.let { (index, draft) ->
+    newConfirmTf?.let { tf ->
+        ConfirmTimeframeDialog(
+            current = tf,
+            onPick = { picked -> newConfirmTf = null; addTarget = AddTarget(Slot.CONFIRM, picked) },
+            onDismiss = { newConfirmTf = null },
+        )
+    }
+    editing?.let { target ->
         ConditionDialog(
-            initial = draft,
+            initial = target.condition,
             onSave = { c ->
-                rule = rule.copy(
-                    conditions = if (index < 0) rule.conditions + c else rule.conditions.mapIndexed { i, old -> if (i == index) c else old },
-                )
+                rule = when (target.slot) {
+                    Slot.STEP1 -> rule.copy(conditions = rule.conditions.mapIndexed { i, old -> if (i == target.index) c else old })
+                    Slot.STEP2 -> rule.copy(step2 = rule.step2.mapIndexed { i, old -> if (i == target.index) c else old })
+                    Slot.CONFIRM -> rule.copy(confirm = rule.confirm.mapIndexed { i, old -> if (i == target.index) old.copy(condition = c) else old })
+                }
                 editing = null
                 test = TestState.Idle
             },
@@ -340,6 +485,12 @@ private val conditionTemplates: List<Pair<String, Condition?>> = listOf(
     "SESSION / STRUCTURE" to null,
     "Only during a session (London, NY…)" to Condition.SessionIs(),
     "Retrace into a fair-value gap (ICT)" to Condition.FvgRetrace(Side.BULLISH),
+    "PATTERNS, TREND & NEWS" to null,
+    "Candle pattern (engulfing, pin bar, star…)" to Condition.CandlePattern(Side.BULLISH, Patterns.Kind.ANY),
+    "Supertrend flips up / down" to Condition.SupertrendFlip(Side.BULLISH),
+    "Supertrend is up / down (trend filter)" to Condition.SupertrendDir(Side.BULLISH),
+    "Volume spike (N× its average)" to Condition.VolumeSpike(),
+    "Around high-impact news" to Condition.NewsNear(),
 )
 
 @Composable
@@ -364,6 +515,26 @@ private fun ConditionTypePicker(onPick: (Condition) -> Unit, onDismiss: () -> Un
             }
         },
         confirmButton = {},
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+@Composable
+private fun ConfirmTimeframeDialog(current: Int, onPick: (Int) -> Unit, onDismiss: () -> Unit) {
+    var tf by remember { mutableStateOf(Timeframe.of(current)) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Confirm on which timeframe?") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                ChoiceChips(Timeframe.entries, tf, { it.label }) { tf = it }
+                Hint(
+                    "Pick the timeframe that should agree with this alert — usually the trend timeframe above " +
+                        "the one you're watching. The next step is choosing the condition on it.",
+                )
+            }
+        },
+        confirmButton = { Button(onClick = { onPick(tf.minutes) }) { Text("Choose condition") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }
@@ -442,7 +613,7 @@ private fun ConditionDialog(initial: Condition, onSave: (Condition) -> Unit, onD
 }
 
 private fun hasPeriods(c: Condition) = c !is Condition.PriceCross && c !is Condition.PriceCompare &&
-    c !is Condition.PriceTouch && c !is Condition.SessionIs && c !is Condition.VwapCross
+    c !is Condition.PriceTouch && c !is Condition.SessionIs && c !is Condition.VwapCross && c !is Condition.CandlePattern
 
 private fun mt5Defaults(c: Condition): Condition = when (c) {
     is Condition.RsiCross -> c.copy(period = 14)
@@ -460,6 +631,10 @@ private fun mt5Defaults(c: Condition): Condition = when (c) {
     is Condition.AtrRatioCompare -> c.copy(period = 14, base = 50)
     is Condition.RangeBreak -> c.copy(period = 20)
     is Condition.FvgRetrace -> c.copy(lookback = 20, minAtr = 0.25)
+    is Condition.SupertrendFlip -> c.copy(period = 10, factor = 3.0)
+    is Condition.SupertrendDir -> c.copy(period = 10, factor = 3.0)
+    is Condition.VolumeSpike -> c.copy(mult = 2.0, period = 20)
+    is Condition.NewsNear -> c.copy(beforeMin = 0, afterMin = 30)
     else -> c
 }
 
@@ -619,6 +794,46 @@ private fun ConditionFields(c: Condition, onChange: (Condition) -> Unit) {
                 IntField("Look back (bars)", c.lookback, { onChange(c.copy(lookback = it)) }, Modifier.weight(1f), min = 3)
                 NumberField("Min gap × ATR", c.minAtr, { onChange(c.copy(minAtr = it)) }, Modifier.weight(1f))
             }
+        }
+        is Condition.CandlePattern -> {
+            ChoiceChips(Side.entries, c.side, { it.label }) { onChange(c.copy(side = it)) }
+            Text("Pattern", fontSize = 12.sp, color = TextMid)
+            ChoiceChips(Patterns.Kind.entries, c.pattern, { it.label }) { onChange(c.copy(pattern = it)) }
+            Hint(
+                "Judged on the closed bar, the same rules as the old Trader app: body/wick proportions for the " +
+                    "pin bar, a body that swallows the previous bar for the engulfing, three-bar star, and a strong close.",
+            )
+        }
+        is Condition.SupertrendFlip -> {
+            ChoiceChips(Side.entries, c.side, { if (it == Side.BULLISH) "flips up" else "flips down" }) { onChange(c.copy(side = it)) }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                IntField("ATR period", c.period, { onChange(c.copy(period = it)) }, Modifier.weight(1f))
+                NumberField("Factor", c.factor, { onChange(c.copy(factor = it)) }, Modifier.weight(1f))
+            }
+            Hint("Default Supertrend(10, 3): fires on the bar the line jumps below the price (up) or above it (down).")
+        }
+        is Condition.SupertrendDir -> {
+            ChoiceChips(Side.entries, c.side, { if (it == Side.BULLISH) "is up" else "is down" }) { onChange(c.copy(side = it)) }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                IntField("ATR period", c.period, { onChange(c.copy(period = it)) }, Modifier.weight(1f))
+                NumberField("Factor", c.factor, { onChange(c.copy(factor = it)) }, Modifier.weight(1f))
+            }
+            Hint("A trend filter rather than a trigger: combine it with an entry, e.g. “Supertrend is up AND RSI crosses 50 up”.")
+        }
+        is Condition.VolumeSpike -> {
+            NumberField("× the average (2 = double)", c.mult, { onChange(c.copy(mult = it)) }, wide)
+            IntField("Average of how many bars", c.period, { onChange(c.copy(period = it)) }, wide, min = 2)
+            Hint("Crypto and the metals feed carry volume; Deriv synthetics and Deriv forex don't, so there it can never be true.")
+        }
+        is Condition.NewsNear -> {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                IntField("Minutes before", c.beforeMin, { onChange(c.copy(beforeMin = it)) }, Modifier.weight(1f), min = 0)
+                IntField("Minutes after", c.afterMin, { onChange(c.copy(afterMin = it)) }, Modifier.weight(1f), min = 0)
+            }
+            Hint(
+                "High-impact events for this symbol's currencies, from the calendar the app has loaded (this week). " +
+                    "Use it as the first step of a news straddle — forex, gold and silver only.",
+            )
         }
     }
 }

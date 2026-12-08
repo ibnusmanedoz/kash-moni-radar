@@ -6,11 +6,14 @@ import com.kashmoni.radar.core.indicators.Bollinger
 import com.kashmoni.radar.core.indicators.Macd
 import com.kashmoni.radar.core.indicators.MovingAverage
 import com.kashmoni.radar.core.indicators.Rsi
+import com.kashmoni.radar.core.indicators.Patterns
 import com.kashmoni.radar.core.indicators.Series
+import com.kashmoni.radar.core.indicators.Supertrend
 import com.kashmoni.radar.core.indicators.Stochastic
 import com.kashmoni.radar.core.indicators.Vwap
 import com.kashmoni.radar.core.market.Session
 import com.kashmoni.radar.core.model.CandleSeries
+import com.kashmoni.radar.core.news.NewsCalendar
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
@@ -367,6 +370,73 @@ sealed class Condition {
             return out
         }
         override fun describe() = "Price retraces into a ${side.label} fair-value gap (last $lookback bars)"
+    }
+
+    // -------------------------------------------------------------------------------- candles / volume / trend
+
+    /** A classic reversal/continuation candle on this bar (engulfing, pin bar, star, strong close). */
+    @Serializable
+    @SerialName("candle_pattern")
+    data class CandlePattern(val side: Side = Side.BULLISH, val pattern: Patterns.Kind = Patterns.Kind.ANY) : Condition() {
+        override fun signal(s: CandleSeries) = BooleanArray(s.size) { i ->
+            (if (side == Side.BULLISH) Patterns.bullish(s, i, pattern) else Patterns.bearish(s, i, pattern)) != null
+        }
+        override fun describe() =
+            if (pattern == Patterns.Kind.ANY) "A ${side.label} candle pattern" else "${side.label.replaceFirstChar { it.uppercase() }} ${pattern.label.lowercase()}"
+    }
+
+    /** Supertrend flips: BULLISH = it turns up (line jumps below price). */
+    @Serializable
+    @SerialName("supertrend_flip")
+    data class SupertrendFlip(val side: Side = Side.BULLISH, val period: Int = 10, val factor: Double = 3.0) : Condition() {
+        override fun signal(s: CandleSeries): BooleanArray {
+            val d = Supertrend.compute(s.highs, s.lows, s.closes, period, factor).dir
+            val want = if (side == Side.BULLISH) 1 else -1
+            return BooleanArray(s.size) { i -> i >= 1 && d[i - 1] != 0 && d[i] == want && d[i - 1] == -want }
+        }
+        override fun describe() = "Supertrend($period,${fmt(factor)}) flips ${if (side == Side.BULLISH) "up" else "down"}"
+    }
+
+    /** Supertrend currently points up (BULLISH) or down. */
+    @Serializable
+    @SerialName("supertrend_dir")
+    data class SupertrendDir(val side: Side = Side.BULLISH, val period: Int = 10, val factor: Double = 3.0) : Condition() {
+        override fun signal(s: CandleSeries): BooleanArray {
+            val d = Supertrend.compute(s.highs, s.lows, s.closes, period, factor).dir
+            val want = if (side == Side.BULLISH) 1 else -1
+            return BooleanArray(s.size) { d[it] == want }
+        }
+        override fun describe() = "Supertrend($period,${fmt(factor)}) is ${if (side == Side.BULLISH) "up" else "down"}"
+    }
+
+    /** Volume ≥ [mult] × its [period]-bar average. Deriv has no volume, so this is never true there. */
+    @Serializable
+    @SerialName("volume_spike")
+    data class VolumeSpike(val mult: Double = 2.0, val period: Int = 20) : Condition() {
+        override fun signal(s: CandleSeries) = BooleanArray(s.size) { Patterns.volumeSpike(s, it, mult, period) }
+        override fun describe() = "Volume ≥ ${fmt(mult)}× its $period-bar average"
+    }
+
+    /**
+     * A high-impact news event for this symbol's currencies is between [beforeMin] minutes ahead and
+     * [afterMin] minutes ago. Uses the calendar the app has loaded (this week), so older bars are false.
+     */
+    @Serializable
+    @SerialName("news_near")
+    data class NewsNear(val beforeMin: Int = 0, val afterMin: Int = 30) : Condition() {
+        override fun signal(s: CandleSeries): BooleanArray {
+            val events = NewsCalendar.events
+            val tf = s.timeframeMinutes * 60L
+            return BooleanArray(s.size) { i ->
+                // judged at the bar's close — the moment an on-close alert looks at it
+                NewsCalendar.near(s.symbol, s.candles[i].timeSec + tf, beforeMin, afterMin, events) != null
+            }
+        }
+        override fun describe() = when {
+            beforeMin == 0 -> "Within $afterMin min after high-impact news"
+            afterMin == 0 -> "Within $beforeMin min before high-impact news"
+            else -> "From $beforeMin min before to $afterMin min after high-impact news"
+        }
     }
 
     companion object {

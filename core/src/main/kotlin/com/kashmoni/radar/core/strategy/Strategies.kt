@@ -36,7 +36,7 @@ data class StrategyDef(
     val symbols: Set<String>? = null,
     /** Hidden while one of these sessions is running (SPEC session guard). */
     val hiddenIn: Set<Session> = emptySet(),
-    /** False when the rules need data the app doesn't have yet (news calendar). */
+    /** False when the rules need data the app doesn't have. */
     val available: Boolean = true,
     val note: String? = null,
 ) {
@@ -182,11 +182,14 @@ object Strategies {
         ),
         StrategyDef(
             id = "news-straddle", name = "News Straddle",
-            summary = "Trade the breakout around high-impact news.",
-            markets = ALL_MARKETS, entryTf = listOf(Timeframe.M1, Timeframe.M5), trendTf = Timeframe.M15,
-            likes = setOf("wild"), avoids = setOf("quiet", "ranging"),
-            long = emptyList(), short = emptyList(),
-            available = false, note = "Needs the news calendar — coming in a later version.",
+            summary = "In the 30 minutes after high-impact news for the pair's currencies, trade the break of the last hour's range.",
+            markets = setOf(MarketClass.FOREX, MarketClass.METALS, MarketClass.CRYPTO_FUT, MarketClass.CRYPTO_SPOT),
+            entryTf = listOf(Timeframe.M5, Timeframe.M1), trendTf = Timeframe.M15,
+            likes = setOf("wild", "london", "ny"), avoids = setOf("quiet"),
+            long = listOf(Condition.NewsNear(0, 30), Condition.RangeBreak(12, Cross.ABOVE)),
+            short = listOf(Condition.NewsNear(0, 30), Condition.RangeBreak(12, Cross.BELOW)),
+            targetR = 1.5, maxBars = 24,
+            note = "Uses this week's news calendar, so the backtest only sees this week's events — few trades. Check upcoming news on the Decide tab.",
         ),
     )
 

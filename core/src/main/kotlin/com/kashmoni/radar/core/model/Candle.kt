@@ -63,6 +63,7 @@ class CandleSeries(
     val opens: DoubleArray = DoubleArray(candles.size) { candles[it].open }
     val highs: DoubleArray = DoubleArray(candles.size) { candles[it].high }
     val lows: DoubleArray = DoubleArray(candles.size) { candles[it].low }
+    val volumes: DoubleArray = DoubleArray(candles.size) { candles[it].volume }
 
     fun last(): Candle? = candles.lastOrNull()
 

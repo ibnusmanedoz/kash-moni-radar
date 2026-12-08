@@ -7,6 +7,7 @@ import com.kashmoni.radar.core.alert.AlertRule
 import com.kashmoni.radar.core.alert.FireEvent
 import com.kashmoni.radar.data.engine.AlertEngine
 import com.kashmoni.radar.data.feed.MarketData
+import com.kashmoni.radar.data.feed.NewsFeed
 import com.kashmoni.radar.data.feed.Telegram
 import com.kashmoni.radar.data.store.AlertStore
 import com.kashmoni.radar.data.store.FireLogStore
@@ -40,6 +41,8 @@ object Radar {
         private set
     lateinit var settings: SettingsStore
         private set
+    lateinit var news: NewsFeed
+        private set
 
     private val telegram = Telegram()
     private val io = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -62,7 +65,11 @@ object Radar {
         log = FireLogStore(File(app.filesDir, "fires.json"))
         quotes = QuoteStore(File(app.filesDir, "quotes.json"))
         settings = SettingsStore(File(app.filesDir, "settings.json"))
-        engine = AlertEngine(market, alerts, log) { rule, event -> onFire(app, rule, event) }
+        news = NewsFeed(File(app.filesDir, "news.json"))
+        engine = AlertEngine(
+            market, alerts, log, settings, news,
+            onBtcFlip = { event -> onBtcFlip(app, event) },
+        ) { rule, event -> onFire(app, rule, event) }
     }
 
     private fun quietNow(): Boolean = settings.value.isQuiet(Calendar.getInstance().get(Calendar.HOUR_OF_DAY))
@@ -73,6 +80,18 @@ object Radar {
         Notifications.alertFired(context, rule, event, alarm, s.ringSeconds)
         if (alarm) unstopped = Unstopped(rule, event, System.currentTimeMillis() / 1000, 1)
         if (s.telegramOn) {
+            val text = Notifications.title(rule, event) + "\n" + Notifications.body(event)
+            io.launch { sendTelegram(text) }
+        }
+    }
+
+    private fun onBtcFlip(context: Context, event: FireEvent) {
+        val rule = AlertRule(
+            id = AlertEngine.BTC_FLIP_ID, name = event.alertName, symbol = event.symbol, timeframeMin = event.timeframeMin,
+            conditions = emptyList(), direction = event.direction, ring = false,
+        )
+        Notifications.alertFired(context, rule, event, alarm = false, ringSeconds = 0)
+        if (settings.value.telegramOn) {
             val text = Notifications.title(rule, event) + "\n" + Notifications.body(event)
             io.launch { sendTelegram(text) }
         }

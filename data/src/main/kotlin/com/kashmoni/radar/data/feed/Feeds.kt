@@ -135,9 +135,34 @@ class MarketData(
 
     // ------------------------------------------------------------------------------- Binance
 
-    private suspend fun binance(host: String, path: String, symbol: String, tf: Int, limit: Int): List<Candle> {
+    /**
+     * Fetches up to [limit] bars in pages of [pageMax], walking back in time — exchanges cap one
+     * request at 1000 (OKX 300) bars, strategy tests want 3000.
+     */
+    private suspend fun paged(limit: Int, pageMax: Int, fetch: suspend (n: Int, endMs: Long?) -> List<Candle>): List<Candle> {
+        var out = emptyList<Candle>()
+        var end: Long? = null
+        var pages = 0
+        while (out.size < limit && pages < 12) {
+            val n = minOf(pageMax, limit - out.size)
+            val first = out.firstOrNull()?.timeSec
+            val page = fetch(n, end).sortedBy { it.timeSec }.filter { first == null || it.timeSec < first }
+            pages++
+            if (page.isEmpty()) break
+            out = page + out
+            end = page.first().timeSec * 1000 - 1
+            if (page.size < n) break
+        }
+        return out
+    }
+
+    private suspend fun binance(host: String, path: String, symbol: String, tf: Int, limit: Int): List<Candle> =
+        paged(limit.coerceAtLeast(2), 1000) { n, endMs -> binancePage(host, path, symbol, tf, n, endMs) }
+
+    private suspend fun binancePage(host: String, path: String, symbol: String, tf: Int, limit: Int, endMs: Long?): List<Candle> {
         val interval = Timeframe.of(tf).label     // 1m 5m 15m 30m 1h 4h 1d — Binance's own names
-        val body = getJson("$host$path?symbol=$symbol&interval=$interval&limit=${limit.coerceIn(2, 1000)}")
+        val end = endMs?.let { "&endTime=$it" } ?: ""
+        val body = getJson("$host$path?symbol=$symbol&interval=$interval&limit=${limit.coerceIn(2, 1000)}$end")
         return json.parseToJsonElement(body).jsonArray.map { row ->
             val a = row.jsonArray
             Candle(
@@ -153,10 +178,14 @@ class MarketData(
 
     // ------------------------------------------------------------------------------- Bybit
 
-    private suspend fun bybit(category: String, symbol: String, tf: Int, limit: Int): List<Candle> {
+    private suspend fun bybit(category: String, symbol: String, tf: Int, limit: Int): List<Candle> =
+        paged(limit.coerceAtLeast(2), 1000) { n, endMs -> bybitPage(category, symbol, tf, n, endMs) }
+
+    private suspend fun bybitPage(category: String, symbol: String, tf: Int, limit: Int, endMs: Long?): List<Candle> {
         val interval = if (tf >= 1440) "D" else tf.toString()
+        val end = endMs?.let { "&end=$it" } ?: ""
         val body = getJson(
-            "https://api.bybit.com/v5/market/kline?category=$category&symbol=$symbol&interval=$interval&limit=${limit.coerceIn(2, 1000)}",
+            "https://api.bybit.com/v5/market/kline?category=$category&symbol=$symbol&interval=$interval&limit=${limit.coerceIn(2, 1000)}$end",
         )
         val root = json.parseToJsonElement(body).jsonObject
         val code = root["retCode"]?.jsonPrimitive?.intOrNull ?: -1
@@ -183,11 +212,15 @@ class MarketData(
         return symbol.removeSuffix(quote) + "-" + quote
     }
 
-    private suspend fun okx(instId: String, tf: Int, limit: Int): List<Candle> {
+    private suspend fun okx(instId: String, tf: Int, limit: Int): List<Candle> =
+        paged(limit.coerceAtLeast(2), 300) { n, endMs -> okxPage(instId, tf, n, endMs) }
+
+    private suspend fun okxPage(instId: String, tf: Int, limit: Int, endMs: Long?): List<Candle> {
         val bar = when (tf) {
             1 -> "1m"; 5 -> "5m"; 15 -> "15m"; 30 -> "30m"; 60 -> "1H"; 240 -> "4H"; else -> "1Dutc"
         }
-        val body = getJson("https://www.okx.com/api/v5/market/candles?instId=$instId&bar=$bar&limit=${limit.coerceIn(2, 300)}")
+        val after = endMs?.let { "&after=${it + 1}" } ?: ""     // OKX: records earlier than this ts
+        val body = getJson("https://www.okx.com/api/v5/market/candles?instId=$instId&bar=$bar&limit=${limit.coerceIn(2, 300)}$after")
         val root = json.parseToJsonElement(body).jsonObject
         val code = root["code"]?.jsonPrimitive?.content ?: "?"
         if (code != "0") throw FeedException("OKX: ${root["msg"]?.jsonPrimitive?.content ?: "error $code"}")

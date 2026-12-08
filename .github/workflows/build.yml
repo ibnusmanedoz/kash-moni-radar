@@ -6,6 +6,10 @@ on:
     paths-ignore:
       - "**.md"
       - "assets/icon/**"
+  # Pull requests are built too (tests + APK), so a broken branch fails here instead of on main.
+  # Publishing the rolling release stays main-only (see the guard on that step).
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 
 permissions:

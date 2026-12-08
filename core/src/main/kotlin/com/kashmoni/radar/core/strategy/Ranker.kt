@@ -80,6 +80,10 @@ object Ranker {
             value -= 0.25
             whyNot += "BTC 4h down — spot longs risky"
         }
+        if (backtest != null && backtest.trades >= 5 && backtest.expectancyR > 0 && backtest.recentTrades >= 3 && backtest.recentExpectancyR <= 0) {
+            value -= 0.10
+            whyNot += "fading lately: %.2fR per trade in the recent third".format(backtest.recentExpectancyR)
+        }
         if (backtest == null) whyNot += "no backtest (offline)"
         else if (backtest.trades in 1..4) whyNot += "only ${backtest.trades} trades in the test"
         else if (backtest.trades == 0) whyNot += "no trades in the test"
@@ -87,7 +91,8 @@ object Ranker {
 
         val whyNow = likeHits.map { pretty(it) }.toMutableList()
         if (backtest != null && backtest.trades >= 5 && backtest.expectancyR > 0) {
-            whyNow += "+%.2fR per trade in test".format(backtest.expectancyR)
+            whyNow += "+%.2fR per trade in test (after costs)".format(backtest.expectancyR)
+            if (backtest.recentTrades >= 3 && backtest.recentExpectancyR > 0) whyNow += "still working lately"
         }
         if (backtest?.signalNow == true) whyNow.add(0, "SIGNAL ON LAST BAR")
 

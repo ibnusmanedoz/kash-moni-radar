@@ -143,6 +143,7 @@ fun SettingsScreen(onBack: () -> Unit, onAskNotifications: () -> Unit) {
 
             AlarmSection()
             TelegramSection()
+            MarketSection()
 
             SectionCard(title = "Data feeds") {
                 Hint("Tests every price source from this phone. If a market shows no data, run this and see which source fails.")
@@ -248,6 +249,30 @@ private fun AlarmSection() {
             )
             Notifications.alertFired(context, rule, ev, alarm = true, ringSeconds = 10)
         }) { Text("Test alarm (10 s)") }
+    }
+}
+
+@Composable
+private fun MarketSection() {
+    val st by Radar.settings.settings.collectAsState()
+    SectionCard(title = "Market", accent = if (st.btcFlipAlert) OkGreen else Color.Unspecified) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Notify when Bitcoin's 4h trend flips")
+                Text(
+                    "EMA20 crossing EMA50 on the closed 4h bar: up = the BTC-down guard switched off, down = spot longs are risky.",
+                    fontSize = 12.sp,
+                    color = TextMid,
+                )
+            }
+            Switch(checked = st.btcFlipAlert, onCheckedChange = { on -> Radar.settings.update { s -> s.copy(btcFlipAlert = on) } })
+        }
+        Text("News pause window (used by alerts that ask for it)", fontSize = 12.sp, color = TextMid)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            IntField("Minutes before", st.newsBeforeMin, { v -> Radar.settings.update { s -> s.copy(newsBeforeMin = v.coerceIn(0, 240)) } }, Modifier.weight(1f), min = 0)
+            IntField("Minutes after", st.newsAfterMin, { v -> Radar.settings.update { s -> s.copy(newsAfterMin = v.coerceIn(0, 240)) } }, Modifier.weight(1f), min = 0)
+        }
+        Hint("The calendar holds this week's high-impact forex, gold and silver events, so crypto pairs have no events to pause for.")
     }
 }
 
