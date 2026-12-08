@@ -531,7 +531,8 @@ the *I took it* dialog asks for your fill first and redraws everything from it:
 
 - **Type your exit price** — R is computed from your fill and the stop the alert carried. Use this when
   you moved the stop, took it to break-even, or bailed early.
-- **Settle it from the candles** — Radar fetches the bars since the alert and replays them exactly as
+- **Settle it from the candles** — Radar fetches the *closed* bars since the alert (the candle still
+  forming is ignored, the same way a backtest and the scan now-rule treat it) and replays them exactly as
   the backtester does: stop before target when a bar touches both (the conservative reading), a
   time-out after the strategy's bar count, costs taken off. You get *"Target hit at 2656.40 → +1.95R"*
   or *"Stopped out at 2646.80 → −1.05R"*, and it is recorded as a measured result rather than a typed

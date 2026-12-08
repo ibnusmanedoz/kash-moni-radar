@@ -847,7 +847,9 @@ first alert rang: *the alert tells me something happened — where is the stop?*
 - Radar's candles are the public feed, not your broker's: the settlement is a close approximation, and
   it assumes the stop and target were resting orders. If you moved the stop, took the trade to
   break-even or bailed early, type your exit price instead.
-- The settle replays from the alert bar. Enter later than that, and the right move is to type your own
+- The settle replays from the alert bar, over closed bars only — the still-forming bar is dropped
+  (`CandleSeries.closedOnly()`), so a half-built candle can never decide a trade the backtest would
+  still call open. Enter later than the alert bar, and the right move is to type your own
   exit.
 - Settlement starts from the bars after the alert, so an alert that ran into its stop before you
   entered is still shown as a stop — the app cannot know your fill time, only your fill price.

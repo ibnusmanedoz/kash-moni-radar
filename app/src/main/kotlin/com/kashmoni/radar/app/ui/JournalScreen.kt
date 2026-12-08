@@ -407,7 +407,10 @@ private fun TookDialog(event: FireEvent, onDismiss: () -> Unit, onSave: (TookAns
             loading = true
             problem = null
             try {
-                val s = Radar.market.candles(instrument, event.timeframeMin, limit = 300)
+                // Closed bars only: the feed also delivers the forming bar, and settling on a bar
+                // that has not finished yet would let a wick decide a trade the backtester would
+                // still be in. Same rule the backtest and the scan now rules run under.
+                val s = Radar.market.candles(instrument, event.timeframeMin, limit = 300).closedOnly()
                 candles = s
                 val plan = mine
                 if (settle && plan != null) {
