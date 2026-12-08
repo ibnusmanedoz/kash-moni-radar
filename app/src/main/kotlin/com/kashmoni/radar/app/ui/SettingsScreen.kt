@@ -27,6 +27,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -45,6 +46,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kashmoni.radar.app.Radar
+import com.kashmoni.radar.core.strategy.ScanEngine
 import com.kashmoni.radar.app.notif.Notifications
 import com.kashmoni.radar.app.service.RadarService
 import com.kashmoni.radar.app.ui.theme.DangerRed
@@ -164,6 +166,8 @@ fun SettingsScreen(onBack: () -> Unit, onAskNotifications: () -> Unit, onOpenToo
                     "Move alerts and settings to a new phone, export the journal",
                 ) { onOpenTool(RadarTool.BACKUP) }
             }
+
+            ScanSection()
 
             SectionCard(title = "Data feeds") {
                 Hint("Tests every price source from this phone. If a market shows no data, run this and see which source fails.")
@@ -347,5 +351,38 @@ private fun ToolRow(title: String, subtitle: String, onClick: () -> Unit) {
     ) {
         Text(title, fontSize = 15.sp, fontWeight = FontWeight.Medium)
         Text(subtitle, fontSize = 12.sp, color = TextMid)
+    }
+}
+
+/**
+ * S5 — the two Scan inputs that belong in Settings rather than on the screen: how many markets one
+ * sweep may run over, and the manual list itself. The cap is a real trade-off, not a hidden default
+ * — a cold sweep is one request per market, so the app says so instead of deciding for you.
+ */
+@Composable
+private fun ScanSection() {
+    val st by Radar.settings.settings.collectAsState()
+    SectionCard(title = "Scan") {
+        IntField(
+            label = "Most markets in one sweep",
+            value = st.marketCap,
+            onValue = { v -> Radar.settings.update { it.copy(marketCap = ScanEngine.cap(v)) } },
+            min = ScanEngine.MARKET_CAP_MIN,
+        )
+        Hint(
+            "Allowed range ${ScanEngine.MARKET_CAP_MIN}\u2013${ScanEngine.MARKET_CAP_MAX}; ${ScanEngine.MARKET_CAP} is the default. " +
+                "Every market is one request, one after another, so a sweep of 60 takes roughly half as long again as 40.",
+        )
+        Text(
+            "Manual list: " + if (st.scanManualSymbols.isEmpty()) "empty" else st.scanManualSymbols.joinToString(", "),
+            fontSize = 12.sp,
+            color = TextMid,
+        )
+        Hint("The manual list is what the Scan screen\u2019s \"Manual list\" scope runs over. Pick it there, or clear it here.")
+        if (st.scanManualSymbols.isNotEmpty()) {
+            TextButton(onClick = { Radar.settings.update { it.copy(scanManualSymbols = emptyList()) } }) {
+                Text("Clear the manual list")
+            }
+        }
     }
 }

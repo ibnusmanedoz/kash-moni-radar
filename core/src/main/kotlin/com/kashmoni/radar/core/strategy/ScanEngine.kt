@@ -4,6 +4,7 @@ import com.kashmoni.radar.core.alert.StrategyWatch
 import com.kashmoni.radar.core.alert.WatchLevel
 import com.kashmoni.radar.core.market.Instrument
 import com.kashmoni.radar.core.market.MarketClass
+import com.kashmoni.radar.core.market.Session
 import com.kashmoni.radar.core.model.CandleSeries
 
 /**
@@ -191,8 +192,15 @@ object ScanEngine {
     /** Bars used for trend series (need far fewer than the entry series). */
     const val TREND_BARS = 300
 
-    /** Cap on markets in one sweep, so a scan can't turn into hundreds of requests. */
+    /** Default cap on markets in one sweep, so a scan can't turn into hundreds of requests. */
     const val MARKET_CAP = 40
+
+    /** The user may move the cap between these two (Settings › Scan). */
+    const val MARKET_CAP_MIN = 10
+    const val MARKET_CAP_MAX = 100
+
+    /** Clamps a stored/settings cap into the allowed range. */
+    fun cap(value: Int): Int = value.coerceIn(MARKET_CAP_MIN, MARKET_CAP_MAX)
 
     /** Strategies that can legally be offered for this instrument, in any direction. */
     fun legalFor(instrument: Instrument): List<StrategyDef> =
@@ -308,7 +316,35 @@ object ScanEngine {
         at: Long = 0,
     ): ScanResult = ScanResult(strategy, bars, rows, skipped, at)
 
-    /** The markets one sweep runs over: one market class, or everything, capped by [MARKET_CAP]. */
-    fun scope(instruments: List<Instrument>, market: MarketClass? = null): List<Instrument> =
-        instruments.filter { market == null || it.market == market }.distinctBy { it.symbol }.take(MARKET_CAP)
+    /** The markets one sweep runs over: one market class, or everything, capped by [cap]. */
+    fun scope(instruments: List<Instrument>, market: MarketClass? = null, cap: Int = MARKET_CAP): List<Instrument> =
+        instruments.filter { market == null || it.market == market }.distinctBy { it.symbol }.take(cap(cap))
+
+    /**
+     * S5 — does this market class actually trade during [session]? Forex and metals only trade in
+     * London and New York; crypto and the synthetics run around the clock, so they are always in.
+     * (The JPY/AUD/NZD crosses do trade in Tokyo, but the app has no Tokyo-session strategies, so
+     * it says so plainly instead of pretending the session has fresh liquidity.)
+     */
+    fun tradesIn(market: MarketClass, session: Session): Boolean = when (market) {
+        MarketClass.FOREX, MarketClass.METALS -> session == Session.LONDON || session == Session.NY
+        MarketClass.CRYPTO_SPOT, MarketClass.CRYPTO_FUT, MarketClass.SYNTHETICS -> true
+    }
+
+    /** S5 — only the markets that are actually open in [session], capped by [cap]. */
+    fun sessionScope(instruments: List<Instrument>, session: Session, cap: Int = MARKET_CAP): List<Instrument> =
+        instruments.filter { tradesIn(it.market, session) }.distinctBy { it.symbol }.take(cap(cap))
+
+    /**
+     * S5 — the watchlist: only the symbols the user actually follows ([symbols] comes from the
+     * enabled alerts and strategy watches). Unknown symbols are ignored rather than guessed at.
+     */
+    fun watchlistScope(instruments: List<Instrument>, symbols: Collection<String>, cap: Int = MARKET_CAP): List<Instrument> {
+        val wanted = symbols.toSet()
+        return instruments.filter { it.symbol in wanted }.distinctBy { it.symbol }.take(cap(cap))
+    }
+
+    /** S5 — a manual list, in the order the instruments are declared (so a sweep is repeatable). */
+    fun manualScope(instruments: List<Instrument>, symbols: Collection<String>, cap: Int = MARKET_CAP): List<Instrument> =
+        watchlistScope(instruments, symbols, cap)
 }

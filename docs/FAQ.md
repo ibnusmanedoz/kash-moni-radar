@@ -1,6 +1,6 @@
 # Kash Moni Radar — FAQ
 
-Version 1.8.0 · December 2026. Answers are grouped by the kind of question, and every answer is about
+Version 1.9.0 · December 2026. Answers are grouped by the kind of question, and every answer is about
 the app as shipped — nothing here describes a feature that is still on the roadmap.
 
 ---
@@ -25,7 +25,7 @@ build.
 Download the same link again and install over the old version. Alerts, journal and settings are kept.
 
 **How do I know which version I have?**
-Settings › About › Version. The guide in this document describes 1.8.0.
+Settings › About › Version. The guide in this document describes 1.9.0.
 
 **Will updating wipe my alerts?**
 No. Updates keep app data. A full uninstall does clear it, so export a backup first (Settings › Tools ›
@@ -251,9 +251,38 @@ flattering number.
 The number of winning trades a coin flip would have produced given the same sample. If it is most of
 the wins, the edge is not demonstrated.
 
+**How do I choose which markets a scan runs over?**
+Four scopes, chosen on the screen: **My alerts** (the markets your enabled alerts watch — your own
+watchlist), **By session** (only markets open in the session you pick), **Manual list** (a list you
+keep yourself), and **Market class** (one class at a time).
+
+**What is the "My alerts" scope built from?**
+The symbols your *enabled* alerts watch. Nothing else — no hidden default list. Create an alert on a
+market and it joins the watchlist; turn the alert off and it leaves.
+
+**What does "By session" actually filter?**
+It keeps the market classes that trade in the session you chose. Forex and metals only trade London
+and New York; crypto spot, crypto perps and synthetics run around the clock, so they are in every
+session. The screen also tells you which session is open right now. Tokyo hours are not offered
+because no strategy in the catalogue is built for them.
+
+**Can I choose the markets myself?**
+Yes — the **Manual list** scope. Pick them with *Pick markets* (or in Settings › Scan), and the list
+is remembered for next time.
+
 **How many markets does one scan cover?**
-Up to 40, filtered to the market classes where the strategy is legal. Markets that could not be read
-are listed with the reason.
+Up to your cap: **40 by default, adjustable between 10 and 100 in Settings › Scan**, and filtered to
+the market classes where the strategy is legal. Markets that could not be read are listed with the
+reason.
+
+**Why would I lower the cap?**
+Because every market is one request, one after another. A cold sweep of 60 takes roughly half as long
+again as 40. Raising it is fine on a good connection; lowering it is how you keep a scan quick on
+mobile data.
+
+**My scan found nothing with "My alerts".**
+That scope is empty when you have no enabled alerts. Create one, or switch to Market class or Manual
+list.
 
 **Why are some markets skipped?**
 Not enough history, an unreachable feed, or the strategy is not legal there. The skipped list is always
@@ -312,11 +341,51 @@ It is arithmetic from your own numbers: (balance × risk %) ÷ stop distance. Yo
 Upcoming ForexFactory events, optionally filtered to high impact, with a per-symbol relevance view.
 
 **What is in the Journal?**
-Every fired alert: time, symbol, timeframe, price, direction, grade, and which conditions held and
-which did not. It is your record of what actually fired.
+Every fired alert — time, symbol, timeframe, price, direction, grade, and which conditions held and
+which did not — plus, since 1.9.0, what you did about it: taken, skipped, or still unanswered, with
+the result in R if you recorded one.
 
 **Does the Journal track whether I took the trade?**
-Not yet. Marking "I took it" and the outcome is the next milestone. Today the journal is a fire log.
+Yes. Each fired alert asks *I took it* or *Skipped it*, and you can add the result in R. It is one tap
+per alert and it is reversible.
+
+**How do I record the result of a trade I took?**
+Tap **I took it** on the alert, then pick a quick result (−1R stopped, BE, +0.5R, +1R, +1.5R, +2R,
++3R), type your own (+2.35), or choose *still open* if the trade is running. Add a note if you want to
+remember why you took it.
+
+**What does R mean here?**
+R is your risk on that trade. A trade that made twice what you risked is +2R; a trade stopped out is
+−1R. It is used instead of money because it compares a gold trade with a crypto trade honestly, and
+because your account size is not the interesting part.
+
+**What does "unanswered" mean in the header?**
+Alerts that fired and that you never answered. They are counted on purpose: an unanswered alert is not
+a skipped trade, it is a blank — and blanks are what make a record look better than it is.
+
+**Why does the header say "too few trades"?**
+Because fewer than 20 of your taken trades have a recorded result. The numbers are real, but they are
+not evidence yet — the same bar the app applies before it calls a strategy validated.
+
+**Can I undo an answer?**
+Yes. Every entry has *Change result* (or *Change*), which reopens the dialog. Setting it back to
+*still open* clears the result, and the entry returns to *Needs an answer* if it has no answer either.
+A mis-tap can never become a fake trade record.
+
+**What is the number on the Journal tab?**
+How many fired alerts are still waiting for an answer.
+
+**Does the journal show my win rate by grade?**
+Yes — *What your answers say* breaks your closed trades down by the A/B/C grade the app gave at fire
+time, and lists your busiest markets with their totals.
+
+**Is my journal export the same as before?**
+The CSV now has extra columns: `taken`, `outcome_r`, `note` and `result_at`. Nothing was removed, so
+an old spreadsheet still lines up.
+
+**Does Radar know how my trade ended by itself?**
+No, and it never will without order data, which it deliberately does not have. You type the result; a
+taken trade with no result stays counted as *still open*.
 
 **What happens when I clear the journal?**
 Fired-alert history is deleted. Your alerts and watches stay.
@@ -369,6 +438,10 @@ calendar, and Telegram if you enable it.
 | Alert fires constantly | Intra-candle trigger, no cooldown | Switch to candle close, set a cooldown, or turn repeat off |
 | Watch went silent | Once-only watch already fired | Re-arm it, or turn repeat on |
 | Scan shows `—*` everywhere | Sample too small on those markets | Read the trade counts; scan fewer, more liquid markets |
+| Scan runs over 0 markets | "My alerts" scope with no enabled alerts, or an empty manual list | Create an alert, pick markets, or switch to Market class |
+| Scan is slow | Cap set high, cold sweep | Lower "Most markets in one sweep" in Settings › Scan |
+| Journal badge shows a number but nothing looks new | Alerts waiting for an answer, not new fires | Open Journal › Needs an answer, answer them |
+| Win % in the Journal looks odd | Only *closed* trades you took are counted | Record the results of taken trades, or answer the unanswered ones |
 | Telegram copies missing | Token or chat id wrong | Re-copy both from @BotFather / @userinfobot; leave no spaces |
 | Market missing from a list | Not supported on that source, or not added yet | Add it on the Markets tab; check the market class |
 | App updated but version looks old | Install did not replace the app | Re-download the release APK and install again; check Settings › About |
@@ -376,4 +449,4 @@ calendar, and Telegram if you enable it.
 ---
 
 *If a question is not answered here, it is either in the User Guide or it is not a feature yet — and
-section 16 of the guide lists what is not built.*
+section 17 of the guide lists what is not built.*

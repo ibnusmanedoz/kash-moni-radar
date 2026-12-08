@@ -44,6 +44,13 @@ data class AppSettings(
     /** Trade-plan calculator: account balance and risk per trade. */
     val balance: Double = 0.0,
     val riskPct: Double = 1.0,
+    /**
+     * S5 — most markets one Scan sweep may run over. [ScanEngine.MARKET_CAP] is only the default:
+     * a cold sweep is one request per market, so this is the user's dial, not the app's opinion.
+     */
+    val marketCap: Int = com.kashmoni.radar.core.strategy.ScanEngine.MARKET_CAP,
+    /** S5 — the symbols you picked for the Scan screen's manual list (app keys, e.g. XAUUSD). */
+    val scanManualSymbols: List<String> = emptyList(),
 ) {
     val telegramOn: Boolean get() = telegramToken.isNotBlank() && telegramChatId.isNotBlank()
 
@@ -145,6 +152,17 @@ data class FireEvent(
     val details: List<String>,
     val grade: Grade? = null,
     val gradeNotes: List<String> = emptyList(),
+    /**
+     * M6 journaling — did YOU take this trade? null = not answered yet (the entry is still waiting
+     * on the Journal screen), true = took it, false = saw it and skipped it.
+     */
+    val taken: Boolean? = null,
+    /** What the trade you took made or lost, in R (risk multiples). null = still open, not recorded. */
+    val outcomeR: Double? = null,
+    /** Your own note: why you took it, what you saw, what you'd do differently. */
+    val note: String = "",
+    /** When you recorded the result (epoch seconds). */
+    val closedAt: Long = 0,
 )
 
 object AlertEvaluator {

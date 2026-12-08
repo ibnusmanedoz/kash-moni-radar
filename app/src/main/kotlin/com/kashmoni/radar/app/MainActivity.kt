@@ -20,6 +20,8 @@ import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Star
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -33,6 +35,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -91,6 +94,10 @@ fun RadarApp() {
     var editing by remember { mutableStateOf<AlertRule?>(null) }
     var settings by rememberSaveable { mutableStateOf(false) }
     var tool by rememberSaveable { mutableStateOf<RadarTool?>(null) }
+
+    // M6 — a quiet nudge: how many fired alerts still have no answer from you.
+    val fired by Radar.log.events.collectAsState()
+    val unanswered = remember(fired) { fired.count { it.taken == null } }
 
     val notifPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     val askNotifications = {
@@ -165,7 +172,15 @@ fun RadarApp() {
                         NavigationBarItem(
                             selected = tab == entry,
                             onClick = { tab = entry },
-                            icon = { Icon(entry.icon, contentDescription = entry.label) },
+                            icon = {
+                                if (entry == Tab.Journal && unanswered > 0) {
+                                    BadgedBox(badge = { Badge { Text("$unanswered") } }) {
+                                        Icon(entry.icon, contentDescription = entry.label)
+                                    }
+                                } else {
+                                    Icon(entry.icon, contentDescription = entry.label)
+                                }
+                            },
                             label = { Text(entry.label, fontSize = 11.sp) },
                             colors = NavigationBarItemDefaults.colors(
                                 selectedIconColor = MaterialTheme.colorScheme.primary,

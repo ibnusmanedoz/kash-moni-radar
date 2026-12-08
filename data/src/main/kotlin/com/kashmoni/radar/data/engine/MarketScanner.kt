@@ -108,10 +108,11 @@ class MarketScanner(private val market: MarketData) {
         strategy: StrategyDef,
         instruments: List<Instrument>,
         bars: Int = ScanEngine.DEFAULT_BARS,
+        cap: Int = ScanEngine.MARKET_CAP,
         progress: ((String) -> Unit)? = null,
         stopped: () -> Boolean = { false },
     ): ScanResult {
-        val list = instruments.take(ScanEngine.MARKET_CAP)
+        val list = instruments.take(ScanEngine.cap(cap))
         val rows = ArrayList<ScanRow>()
         val skipped = ArrayList<String>()
         var done = 0

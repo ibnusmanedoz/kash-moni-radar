@@ -77,7 +77,7 @@ fun BackupScreen(onBack: () -> Unit) {
         if (uri != null) {
             val rows = Radar.log.events.value
             val csv = buildString {
-                append("fired_at,bar_time,symbol,timeframe,alert,direction,grade,price,details\n")
+                append("fired_at,bar_time,symbol,timeframe,alert,direction,grade,price,details,taken,outcome_r,note,result_at\n")
                 rows.forEach { e ->
                     append(
                         listOf(
@@ -90,6 +90,11 @@ fun BackupScreen(onBack: () -> Unit) {
                             quote(e.grade?.name ?: ""),
                             e.price.toString(),
                             quote(e.details.joinToString("; ")),
+                            // M6: what you did about the alert, and what the trade did, in R.
+                            quote(if (e.taken == null) "unanswered" else if (e.taken) "taken" else "skipped"),
+                            quote(e.outcomeR?.let { "%+.2f".format(it) } ?: ""),
+                            quote(e.note),
+                            quote(if (e.closedAt > 0) formatTime(e.closedAt) else ""),
                         ).joinToString(","),
                     )
                     append('\n')

@@ -2,7 +2,7 @@
 
 **Know the setup before the move.**
 
-Version 1.8.0 (build 10) · December 2026 · Android · alerts only
+Version 1.9.0 (build 11) · December 2026 · Android · alerts only
 
 ---
 
@@ -122,8 +122,9 @@ change — only the level, the cadence and the once/repeat behaviour.
 ### 3.5 Journal
 
 Every fired alert is recorded: time, symbol, timeframe, price, direction, grade, and the detail of
-which conditions held and which did not. The journal is what makes the app honest later — you can see
-what actually fired, not what you remember firing.
+which conditions held and which did not — and since 1.9.0 you answer each one: *I took it* or
+*Skipped it*, with the result in R. The header turns those answers into a record (closed trades, win
+%, R per trade, streak), broken down by grade and by market. Section 16 covers it properly.
 
 ### 3.6 Settings
 
@@ -134,6 +135,7 @@ what actually fired, not what you remember firing.
 | **Alarms** | Ring length, re-ring interval, alarm sound, quiet hours. |
 | **Telegram** | Bot token and chat id — sends a copy of each alert to Telegram. |
 | **Markets** | Default market scope and the extra instruments you have added. |
+| **Scan** | Most markets one sweep may run over (10–100, default 40) and the manual scan list. |
 | **Tools** | Plan, News, Scan markets, Backup and restore. |
 | **Data feeds** | Check every price source from this phone. |
 | **About** | Version and data-source summary. |
@@ -229,8 +231,17 @@ sheet.
 Decide answers "which strategy suits *this* symbol". Scan answers the inverse: *I have decided to
 trade this one strategy — which markets suit it right now, and how has it actually behaved there?*
 
-1. **What to scan** — pick the strategy, then the scope: the market classes you care about, filtered
-   to the ones the strategy is legal on, capped at 40 markets per run.
+1. **What to scan** — pick the strategy, then where to look. Four scopes:
+   - **My alerts** (default) — the markets your enabled alerts watch. Your own watchlist, built by
+     using the app rather than by maintaining a second list.
+   - **By session** — only the markets actually open in the session you pick (Asian, London, New
+     York, Late). Forex and metals only trade London and New York; crypto and synthetics run around
+     the clock. Tokyo hours are not offered, because no strategy here is built for them.
+   - **Manual list** — a list you keep yourself (Settings › Scan, or *Pick markets* on the screen).
+     The sweep always runs in market order whatever order you picked, so two runs compare fairly.
+   - **Market class** — one class at a time: metals, forex, crypto spot, crypto perps, synthetics.
+   The list is filtered to the classes the strategy is legal on and capped at **40 markets per run by
+   default** — the cap is yours to move between 10 and 100 in Settings › Scan.
 2. **Run** — Radar pulls history for each market, runs the strategy on it, and measures behaviour:
    trades, win %, expectancy in R, total R, profit factor, maximum drawdown in R.
 3. **History per market** — the table, ranked by measured behaviour first, then by live fit.
@@ -428,12 +439,47 @@ explicit about its sample size — not to be your broker's terminal.
 
 ---
 
-## 16. What is not built yet
+## 16. Journaling — what you did about each alert
+
+The journal used to be a fire log. Since 1.9.0 it is a record of your decisions, which is the only
+version of it that can teach you anything.
+
+**Where:** the Journal tab in the bottom bar (the badge on it counts alerts waiting for an answer).
+
+1. **Answer every alert.** Each fired alert asks one question — did you take it? *I took it* or
+   *Skipped it*, one tap each. An unanswered alert stays at the top under **Needs an answer**, oldest
+   first, and is counted in the header as **unanswered**, so it cannot quietly disappear.
+2. **Record the result in R.** 1R is what you risked on the trade. Quick buttons cover the usual
+   outcomes (−1R stopped, BE, +0.5R, +1R, +1.5R, +2R, +3R), there is a field for anything else
+   (+2.35R), and *still open* keeps a running trade counted but unjudged.
+3. **Read your record.** The header counts taken, skipped, unanswered, closed trades, win % on closed
+   trades, R per trade, total R, best, worst and your current streak.
+4. **Break it down.** *What your answers say* lists each grade (A/B/C) with fired / taken / win % / R
+   per trade, and your busiest markets with their totals. That is how you find out whether the grade A
+   alerts actually deserved their grade.
+5. **Export it.** Settings › Tools › Backup › Export journal CSV now carries `taken`, `outcome_r`,
+   `note` and `result_at` as well as the fire details, so you can do your own arithmetic.
+
+Two rules the app refuses to break:
+
+- **No invented win rates.** A win rate is only ever shown over *closed* trades you actually took.
+  Ten unanswered alerts are not a 0 % record and not a 100 % one — they are a blank.
+- **"Too few trades."** Below 20 closed trades the header says so out loud. It is the same bar the
+  strategy ranker applies before it calls a strategy validated.
+
+Clearing the journal deletes the fire log and your answers; your alerts and watches stay.
+
+---
+
+## 17. What is not built yet
 
 Kept honest on purpose:
 
-- **"I took it" journaling** — the journal records every fired alert today. Marking whether you took
-  the trade, and how it ended, is the next milestone, not a current feature.
+- **Results are typed in by you.** Radar never watches a trade you took and never guesses how it
+  ended: it has no order or position data, and it is not going to invent any. A trade you took with no
+  recorded result stays counted as *still open*.
 - No order execution, no broker or exchange keys — and that will not change.
+- No attachments (screenshots or chart images) on journal entries.
+- No automatic result tracking from a broker statement or CSV import.
 - Walk-forward / out-of-sample research tooling is deliberately out of scope; every number Radar shows
   comes from a single backtest sample on that symbol, which is why the sample size is always visible.
