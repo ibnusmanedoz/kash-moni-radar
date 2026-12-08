@@ -191,15 +191,20 @@ fun DecideScreen(onSetAlert: (AlertRule) -> Unit) {
                         st.ranked.firstOrNull()?.let { top ->
                             Hint("Best fit was ${top.strategy.name} (${top.score}) but it was held back: ${top.evidence.label}.")
                         }
-                        Hint("Rather than checking back here, let Radar tell you the moment something appears.")
+                        Hint("Rather than checking back here, set a watch below — Radar will tell you the moment something appears.")
                     }
                 }
 
-                // SPEC §17.2: "nothing here yet" is exactly when a watch is worth setting.
-                WatchCard(symbol = st.instrument.symbol, defaultCadence = st.headerTf.minutes)
                 recommendations.take(3).forEachIndexed { i, c ->
                     StrategyCard(rank = i + 1, c = c, onSetAlert = { onSetAlert(alertFromStrategy(c, st.instrument.symbol)) })
                 }
+                // SPEC §17.2. The card sits under the picks on purpose: when set-ups are already on offer it
+                // must ask about the NEXT one, never read as "nothing here" — that contradicted the list above.
+                WatchCard(
+                    symbol = st.instrument.symbol,
+                    defaultCadence = st.headerTf.minutes,
+                    picksNow = recommendations.size,
+                )
                 if (heldBack.isNotEmpty()) {
                     TextButton(onClick = { showAll = !showAll }) {
                         Text(if (showAll) "Hide the ${heldBack.size} setups not recommended" else "Show ${heldBack.size} more setups (not recommended)")

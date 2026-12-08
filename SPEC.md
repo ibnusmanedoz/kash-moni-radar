@@ -724,8 +724,17 @@ to the feeds or the store.
 
 ### 17.2 Stage S6 — **Strategy watches** — "tell me when a set-up appears here"
 
-**Status: shipped in v1.8.0.** This is the answer to the thing that annoyed the user about Decide:
-*the market says "nothing available yet" — so how do I stop checking back?*
+**Status: shipped in v1.8.0** (card wording corrected in **v1.9.1**). This is the answer to the thing
+that annoyed the user about Decide: *the market says "nothing available yet" — so how do I stop
+checking back?*
+
+> **v1.9.1 fix.** The card used to sit *above* the picks and open with *"Nothing worth taking on SYMBOL
+> yet?"* — while the same screen listed a recommended set-up, and its button offered to "notify me when
+> something fits the market". It now takes `picksNow` (the Decide screen's recommendation count), moves
+> **below** the picks, and with picks on offer reads *"N set-ups are on offer on SYMBOL right now. Radar
+> can still speak when the next one appears…"* with the button **Notify me about the next SYMBOL set-up**.
+> The "nothing yet" wording is only shown when nothing is on offer, so the screen can no longer claim a
+> market is empty while recommending something on it.
 
 #### What it is
 

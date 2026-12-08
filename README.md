@@ -78,7 +78,7 @@ tools/patch.py              exact-match patcher used for precise, count-checked 
 ## Install on the phone
 
 1. Open **https://github.com/ibnusmanedoz/kash-moni-radar/releases/latest**
-2. Download **KashMoniRadar.apk** (≈7.5 MB, currently v1.9.0)
+2. Download **KashMoniRadar.apk** (≈7.5 MB, currently v1.9.1)
 3. Open it — Android asks once to allow installing from this source. Done.
 
 Every build is signed with the same key, so a newer APK installs straight over the old one — no
@@ -126,7 +126,7 @@ Rebuild the PDF after editing either Markdown file:
 ```bash
 pip install fpdf2
 python3 tools/md_to_pdf.py docs/GUIDE.md docs/FAQ.md -o docs/KashMoniRadar-Manual-and-FAQ.pdf \
-    --version "1.9.0 (build 11)" --date "December 2026"
+    --version "1.9.1 (build 12)" --date "December 2026"
 ```
 
 `tools/md_to_pdf.py` needs only fpdf2 (no LaTeX, no Pandoc) and a serif TTF — it uses the system
@@ -160,4 +160,5 @@ cached key: `RADAR_KEYSTORE_BASE64`, `RADAR_KEYSTORE_PASSWORD`, `RADAR_KEY_ALIAS
 | docs + parity | No app-code change: **SPEC §5 / §7.1 / §9.2 rewritten to match the shipped code** (VWAP is UTC-day anchored and equal-weight when the feed has no volume, there is no pivot module, the `pullback-ema` rule has no ADX/zone/htf gate, the condition table now lists all 33 `@SerialName`s) and the **parity gate extended** to VWAP (day reset, volume weighting, server offset), SMMA, LWMA, Supertrend, FVG geometry and the swing stop — 72 core tests. **§17.1** carried the full plan for "Scan markets" (S5), which was approved and built in v1.8.0 | ✅ done |
 | M5 | Strategy catalog + backtester + Decide screen | ✅ done |
 | **v1.9.0** | **M6 — "I took it" journaling** (§16): every fired alert can be answered *taken / skipped* with the result in R (quick buttons, custom value, or *still open*), a record header (taken, skipped, unanswered, closed, win %, R per trade, total R, best, worst, streak) with a hard "too few trades" rule under 20 closed trades, breakdowns by grade and by market, an unanswered-count badge on the Journal tab, and `taken`/`outcome_r`/`note`/`result_at` columns in the journal CSV · **S5 inputs**: the Scan screen now takes its markets from **My alerts** (your watchlist), **By session** (only the classes that trade then), a **Manual list**, or one market class — and the sweep cap moved out of the code into Settings (10–100, default 40) — **104 core tests** | ✅ done |
+| **v1.9.1** | **Decide: the watch card no longer contradicts the picks.** It sat above them asking "Nothing worth taking on SYMBOL yet?" while a recommended set-up was listed, then offered to "notify me when something fits the market". The card now sits below the picks, takes a `picksNow` count, and with picks on offer says *"N set-ups are on offer … Radar can still speak when the next one appears"* with the button **Notify me about the next SYMBOL set-up** — "nothing yet" wording only survives where nothing is on offer. App-module copy + ordering only, no core change; GUIDE §3.2/§8 and FAQ updated | ✅ done |
 | M6 | Journal + polish + release | ✅ journaling shipped in v1.9.0 (the v1.0.0 tag became v1.9.0 — the app was already past 1.0) |

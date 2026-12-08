@@ -77,6 +77,12 @@ fun WatchCard(
     strategy: StrategyDef? = null,
     defaultLevel: WatchLevel = WatchLevel.FIT_NOW,
     defaultCadence: Int = 15,
+    /**
+     * Set-ups already on offer on this market. Above zero the card must ask about the NEXT one:
+     * opening with "nothing worth taking yet" while the screen lists a recommended set-up made the
+     * screen contradict itself.
+     */
+    picksNow: Int = 0,
     onSaved: (AlertRule) -> Unit = {},
 ) {
     var level by remember(symbol, strategy?.id) { mutableStateOf(defaultLevel) }
@@ -88,11 +94,16 @@ fun WatchCard(
         accent = SignalTeal,
     ) {
         Text(
-            if (strategy == null) {
-                "Nothing worth taking on $symbol yet? Radar can tell you the moment something appears — " +
-                    "no need to keep opening this screen."
-            } else {
-                "Radar can tell you when ${strategy.name} becomes available on $symbol."
+            when {
+                strategy != null ->
+                    "Radar can tell you when ${strategy.name} becomes available on $symbol."
+                picksNow > 0 ->
+                    "$picksNow ${if (picksNow == 1) "set-up is" else "set-ups are"} on offer on $symbol right " +
+                        "now. Radar can still speak when the next one appears, so you don't have to keep " +
+                        "reopening this screen."
+                else ->
+                    "Nothing worth taking on $symbol yet? Radar can tell you the moment something appears — " +
+                        "no need to keep opening this screen."
             },
             fontSize = 13.sp,
             lineHeight = 18.sp,
@@ -115,7 +126,13 @@ fun WatchCard(
                 onSaved(rule)
             },
         ) {
-            Text(if (strategy == null) "Notify me about $symbol" else "Notify me when it appears")
+            Text(
+                when {
+                    strategy != null -> "Notify me when it appears"
+                    picksNow > 0 -> "Notify me about the next $symbol set-up"
+                    else -> "Notify me about $symbol"
+                },
+            )
         }
         savedAt?.let {
             Text(

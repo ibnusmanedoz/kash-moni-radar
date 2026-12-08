@@ -142,6 +142,12 @@ Because the backtest on that symbol has fewer than **20 trades**, or its expecta
 no legal strategy fits the current condition. The app refuses to recommend a setup it cannot evidence.
 That is the point of the screen.
 
+**Why does Decide offer to watch a market that already has a pick?**
+Because the pick is today's, not a subscription — the watch is for the *next* one. On a market with
+set-ups on offer the card says how many are there and asks about the next one ("Notify me about the
+next CRASH500 set-up"); on a market with nothing to take it reads "Nothing worth taking on CRASH500
+yet?". The card sits below the picks so the two can never contradict each other.
+
 **What is the evidence gate exactly?**
 At least 20 trades and a positive expectancy before a setup can be called the pick. Backtest edge below
 45 (0–100 scale) counts as no edge. Below the gate you get a "thin evidence" reading instead.

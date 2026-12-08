@@ -102,9 +102,13 @@ Pick a market and Radar answers: *which strategy fits here right now, and why?*
   volatility, session, higher-timeframe bias, BTC filter, plus anything missing.
 - **Why not the others** — the runners-up and the reason each was scored down.
 - **One-tap alert** — "Alert me at the entry" saves a strategy alert for that setup.
+- **Watch for the next one** — under the picks sits the watch card. With picks on screen it says how
+  many are on offer and offers to speak when the *next* one appears; with nothing on offer it asks
+  about the first one instead. It never says "nothing here" while a pick is listed above it.
 
 If the market is not ready, Decide says so plainly instead of inventing a pick. That is a feature.
-When you do not want to keep checking back, save a **watch** for that market instead (§8).
+When you do not want to keep checking back, save a **watch** for that market instead (§8) — the card
+is right under the picks when there is something to take.
 
 ### 3.3 Strategies
 
@@ -281,6 +285,13 @@ bar, and is the market set up for it right now?*
 Watches are cheap: one history load per bar, no per-bar condition fetching. When a watch fires, the
 notification tells you which strategy became available and on which market. If you want it to say it
 again, use **Re-arm it** in the edit dialog.
+
+The card adapts to what the market is doing. With set-ups already on offer it reads *"2 set-ups are on
+offer on CRASH500 right now — Radar can still speak when the next one appears"* and the button says
+**Notify me about the next CRASH500 set-up**. Only on a market with nothing to take does it ask
+*"Nothing worth taking on CRASH500 yet?"*. The card sits **below** the picks and **above** the
+"not recommended" list, so the screen never claims a market is empty while it is recommending
+something on it.
 
 ---
 
