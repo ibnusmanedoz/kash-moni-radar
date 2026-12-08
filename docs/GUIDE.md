@@ -231,20 +231,22 @@ sheet.
 Decide answers "which strategy suits *this* symbol". Scan answers the inverse: *I have decided to
 trade this one strategy — which markets suit it right now, and how has it actually behaved there?*
 
-1. **What to scan** — pick the strategy, then where to look. Four scopes:
-   - **My alerts** (default) — the markets your enabled alerts watch. Your own watchlist, built by
-     using the app rather than by maintaining a second list.
-   - **By session** — only the markets actually open in the session you pick (Asian, London, New
-     York, Late). Forex and metals only trade London and New York; crypto and synthetics run around
-     the clock. Tokyo hours are not offered, because no strategy here is built for them.
-   - **Manual list** — a list you keep yourself (Settings › Scan, or *Pick markets* on the screen).
-     The sweep always runs in market order whatever order you picked, so two runs compare fairly.
-   - **Market class** — one class at a time: metals, forex, crypto spot, crypto perps, synthetics.
-   The list is filtered to the classes the strategy is legal on and capped at **40 markets per run by
-   default** — the cap is yours to move between 10 and 100 in Settings › Scan.
-2. **Run** — Radar pulls history for each market, runs the strategy on it, and measures behaviour:
-   trades, win %, expectancy in R, total R, profit factor, maximum drawdown in R.
-3. **History per market** — the table, ranked by measured behaviour first, then by live fit.
+**What to scan.** Pick the strategy, then where to look. There are four scopes:
+
+| Scope | What it runs over |
+|---|---|
+| **My alerts** (default) | The markets your enabled alerts watch — your own watchlist, built by using the app instead of maintaining a second list. |
+| **By session** | Only the markets actually open in the session you pick (Asian, London, New York, Late). Forex and metals only trade London and New York; crypto and synthetics run around the clock. Tokyo hours are not offered, because no strategy here is built for them. |
+| **Manual list** | A list you keep yourself (Settings › Scan, or *Pick markets* on the screen). The sweep always runs in market order whatever order you picked, so two runs compare fairly. |
+| **Market class** | One class at a time: metals, forex, crypto spot, crypto perps, synthetics. |
+
+Whichever you pick, the list is filtered to the classes the strategy is legal on and capped at **40
+markets per run by default** — the cap is yours to move between 10 and 100 in Settings › Scan.
+
+**Run.** Radar pulls history for each market, runs the strategy on it, and measures behaviour:
+trades, win %, expectancy in R, total R, profit factor, maximum drawdown in R.
+
+**History per market.** The table, ranked by measured behaviour first, then by live fit.
 
 Three things in this screen exist purely to stop you fooling yourself:
 
