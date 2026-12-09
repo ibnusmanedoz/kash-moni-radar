@@ -225,4 +225,57 @@ class LevelsTest {
         val res = SettleResult(SettleReason.STOP, 99.0, -1.0, 3, t0)
         assertTrue(Levels.settleText(res, levels, eurusd).startsWith("Stopped out at 99.00000"))
     }
+
+    // ---------- fills that can't be right ----------
+
+    private fun longSet() = LevelSet(
+        buy = true, signalEntry = 2650.0, entry = 2650.0, stop = 2646.0, target = 2658.0,
+        atr = 2.0, stopAtr = 2.0, targetR = 2.0,
+    )
+
+    private fun shortSet() = LevelSet(
+        buy = false, signalEntry = 2650.0, entry = 2650.0, stop = 2654.0, target = 2642.0,
+        atr = 2.0, stopAtr = 2.0, targetR = 2.0,
+    )
+
+    @Test
+    fun fillProblem_acceptsANormalFill() {
+        assertNull(Levels.fillProblem(longSet(), 2650.6))
+        assertNull(Levels.fillProblem(shortSet(), 2649.4))
+    }
+
+    @Test
+    fun fillProblem_refusesAFillPastTheStop() {
+        assertNotNull(Levels.fillProblem(longSet(), 2645.0))   // long, below its stop
+        assertNotNull(Levels.fillProblem(longSet(), 2646.0))   // exactly on it
+        assertNotNull(Levels.fillProblem(shortSet(), 2655.0))  // short, above its stop
+    }
+
+    @Test
+    fun fillProblem_refusesAFillPastTheTarget() {
+        assertNotNull(Levels.fillProblem(longSet(), 2659.0))
+        assertNotNull(Levels.fillProblem(shortSet(), 2641.0))
+    }
+
+    @Test
+    fun fillProblem_catchesADecimalPointTypo() {
+        assertNotNull(Levels.fillProblem(longSet(), 26500.0))
+        assertNotNull(Levels.fillProblem(longSet(), 265.0))
+        assertNotNull(Levels.fillProblem(longSet(), 0.0))
+    }
+
+    @Test
+    fun fillProblem_reanchoredOnlyChecksForTypos() {
+        assertNull(Levels.fillProblem(longSet(), 2645.0, reanchor = true))
+        assertNotNull(Levels.fillProblem(longSet(), 26450.0, reanchor = true))
+    }
+
+    @Test
+    fun settle_neverScoresAnEntryPastItsStopAsAWin() {
+        val bad = longSet().atYourFill(2645.0)                 // fill below the long's stop
+        val series = tape(listOf(2645.0, 2644.0, 2643.0, 2650.0, 2660.0))
+        val res = Levels.settle(bad, series, 0)
+        assertEquals(SettleReason.OPEN, res.reason)
+        assertEquals(0.0, res.r, 1e-9)
+    }
 }
