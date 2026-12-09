@@ -490,7 +490,7 @@ private val conditionTemplates: List<Pair<String, Condition?>> = listOf(
     "Retrace into a fair-value gap (ICT)" to Condition.FvgRetrace(Side.BULLISH),
     "Impulse leg + Fib pullback (0.5-0.786) + reversal candle" to Condition.FibPullback(Side.BULLISH),
     "Higher-timeframe trend (e.g. 1h EMA20 vs EMA50)" to Condition.HtfTrend(up = true),
-    "Stochastic cross in the oversold / overbought zone" to Condition.StochZoneTrade(Side.BULLISH),
+    "Stochastic cross in the oversold / overbought zone" to Condition.StochZoneTrade(Side.BULLISH, k = 8, d = 3, slowing = 3),
     "PATTERNS, TREND & NEWS" to null,
     "Candle pattern (engulfing, pin bar, star…)" to Condition.CandlePattern(Side.BULLISH, Patterns.Kind.ANY),
     "Supertrend flips up / down" to Condition.SupertrendFlip(Side.BULLISH),
@@ -853,6 +853,11 @@ private fun ConditionFields(c: Condition, onChange: (Condition) -> Unit) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 NumberField("Oversold", c.oversold, { onChange(c.copy(oversold = it)) }, Modifier.weight(1f))
                 NumberField("Overbought", c.overbought, { onChange(c.copy(overbought = it)) }, Modifier.weight(1f))
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                IntField("%K", c.k, { onChange(c.copy(k = it)) }, Modifier.weight(1f), min = 1)
+                IntField("%D", c.d, { onChange(c.copy(d = it)) }, Modifier.weight(1f), min = 1)
+                IntField("Slowing", c.slowing, { onChange(c.copy(slowing = it)) }, Modifier.weight(1f), min = 1)
             }
             Hint("%K crosses %D inside the zone. In a strategy alert: stop beyond that candle, take profit when %K reaches the opposite zone.")
         }
