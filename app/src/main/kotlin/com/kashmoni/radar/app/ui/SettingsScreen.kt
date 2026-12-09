@@ -369,5 +369,13 @@ private fun ScanSection() {
             color = TextMid,
         )
         Hint("Markets shows only your watchlist, and Scan sweeps only it. Star markets in Markets to change it.")
+        Text("Backtest history", fontSize = 12.sp, color = TextMid)
+        ChoiceChips(listOf(1000, 2000, 3000, 5000), st.backtestBars, { "$it bars" }) { v ->
+            Radar.settings.update { it.copy(backtestBars = v) }
+        }
+        Hint(
+            "How many candles Decide tests each strategy on (Scan starts here too). 5000 bars of 15m is about 7 weeks; of 4h about 2 years. " +
+                "More history = fewer \"thin\" verdicts and a more honest answer, but each check takes longer and uses more data.",
+        )
     }
 }

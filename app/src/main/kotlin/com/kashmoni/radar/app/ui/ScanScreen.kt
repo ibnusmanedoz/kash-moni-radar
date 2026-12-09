@@ -82,7 +82,7 @@ private enum class ScanScope(val label: String, val market: MarketClass?) {
     INDICES("Indices", MarketClass.INDICES),
 }
 
-private val barChoices = listOf(500, 1000, 2000)
+private val barChoices = listOf(1000, 2000, 3000, 5000)
 
 /**
  * SPEC §17.1 — the markets scanner: ONE strategy × many markets.
@@ -99,7 +99,7 @@ fun ScanScreen(onBack: () -> Unit, initialStrategyId: String? = null) {
     var kind by rememberSaveable { mutableStateOf(ScanKind.MY_ALERTS) }
     var scope by rememberSaveable { mutableStateOf(ScanScope.METALS) }
     var session by rememberSaveable { mutableStateOf(Session.at(System.currentTimeMillis() / 1000)) }
-    var bars by rememberSaveable { mutableIntStateOf(1000) }
+    var bars by rememberSaveable { mutableIntStateOf(Radar.settings.value.backtestBars.let { b -> barChoices.minByOrNull { kotlin.math.abs(it - b) } ?: 2000 }) }
     var state by remember { mutableStateOf<ScanState>(ScanState.Idle) }
     var picking by remember { mutableStateOf(false) }
     var pickingList by remember { mutableStateOf(false) }

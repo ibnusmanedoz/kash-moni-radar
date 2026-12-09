@@ -4,6 +4,7 @@ import com.kashmoni.radar.core.alert.Band
 import com.kashmoni.radar.core.alert.Compare
 import com.kashmoni.radar.core.alert.Condition
 import com.kashmoni.radar.core.alert.Cross
+import com.kashmoni.radar.core.alert.MaKind
 import com.kashmoni.radar.core.alert.Side
 import com.kashmoni.radar.core.market.MarketClass
 import com.kashmoni.radar.core.market.Session
@@ -60,6 +61,8 @@ object Strategies {
     private val ALL_MARKETS = MarketClass.entries.toSet()
     private val TREND = setOf("trending_up", "trending_down")
     private val HTF = setOf("htf_up", "htf_down")
+    /** Real markets with long daily histories. Synthetics are random by design, so no slow trend there. */
+    private val HTF_MARKETS = setOf(MarketClass.CRYPTO_SPOT, MarketClass.CRYPTO_FUT, MarketClass.FOREX, MarketClass.METALS, MarketClass.INDICES)
 
     private fun ema20over50(c: Compare) = Condition.MaCompare(20, 50, c)
 
@@ -190,6 +193,39 @@ object Strategies {
             short = listOf(Condition.NewsNear(0, 30), Condition.RangeBreak(12, Cross.BELOW)),
             targetR = 1.5, maxBars = 24,
             note = "Uses this week's news calendar, so the backtest only sees this week's events — few trades. Check upcoming news on the Decide tab.",
+        ),
+
+        // ---- v1.14: higher-timeframe strategies. Short-timeframe rules lose most of their edge to
+        // spread and fees (a 5m crypto-spot trade starts ~0.6R down); on 4h and daily bars the same
+        // costs are a few hundredths of R. These are the textbook families with the longest public
+        // track record (trend breakouts, and buying short pullbacks inside a long-term uptrend).
+        // None is promised to work: the evidence gate judges each one per market like every other.
+        StrategyDef(
+            id = "h4-donchian", name = "4h Donchian Trend",
+            summary = "Turtle-style: the 4h close breaks the 55-bar high (low) while price is on the right side of the EMA200. Wide stop, 3R target, holds up to 10 days.",
+            markets = HTF_MARKETS, entryTf = listOf(Timeframe.H4), trendTf = Timeframe.D1,
+            likes = TREND + HTF + setOf("normal", "wild"), avoids = setOf("ranging", "quiet"),
+            long = listOf(Condition.RangeBreak(55, Cross.ABOVE), Condition.PriceMaCompare(200, Compare.GREATER, MaKind.EMA)),
+            short = listOf(Condition.RangeBreak(55, Cross.BELOW), Condition.PriceMaCompare(200, Compare.LESS, MaKind.EMA)),
+            stopAtr = 2.0, targetR = 3.0, maxBars = 60,
+        ),
+        StrategyDef(
+            id = "d1-breakout", name = "Daily 20-Day Breakout",
+            summary = "The daily close breaks the 20-day high (low) with ADX above 20. A slow trend entry: few trades, small cost per trade.",
+            markets = HTF_MARKETS, entryTf = listOf(Timeframe.D1), trendTf = Timeframe.D1,
+            likes = TREND + HTF + setOf("normal", "wild"), avoids = setOf("ranging", "quiet"),
+            long = listOf(Condition.RangeBreak(20, Cross.ABOVE), Condition.AdxCompare(20.0, Compare.GREATER)),
+            short = listOf(Condition.RangeBreak(20, Cross.BELOW), Condition.AdxCompare(20.0, Compare.GREATER)),
+            stopAtr = 2.0, targetR = 3.0, maxBars = 30,
+        ),
+        StrategyDef(
+            id = "d1-rsi2-pullback", name = "Daily RSI(2) Pullback",
+            summary = "Buy a sharp 1-3 day dip (RSI(2) under 10) while the market is above its 200-day average; sell the mirror image. Quick 1R target, out within 7 days.",
+            markets = HTF_MARKETS, entryTf = listOf(Timeframe.D1), trendTf = Timeframe.D1,
+            likes = HTF + setOf("normal", "quiet"), avoids = setOf("wild"),
+            long = listOf(Condition.PriceMaCompare(200, Compare.GREATER, MaKind.SMA), Condition.RsiCompare(10.0, Compare.LESS, period = 2)),
+            short = listOf(Condition.PriceMaCompare(200, Compare.LESS, MaKind.SMA), Condition.RsiCompare(90.0, Compare.GREATER, period = 2)),
+            stopAtr = 2.0, targetR = 1.0, maxBars = 7,
         ),
     )
 
