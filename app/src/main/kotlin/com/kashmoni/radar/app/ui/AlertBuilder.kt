@@ -489,6 +489,8 @@ private val conditionTemplates: List<Pair<String, Condition?>> = listOf(
     "Only during a session (London, NY…)" to Condition.SessionIs(),
     "Retrace into a fair-value gap (ICT)" to Condition.FvgRetrace(Side.BULLISH),
     "Impulse leg + Fib pullback (0.5-0.786) + reversal candle" to Condition.FibPullback(Side.BULLISH),
+    "Higher-timeframe trend (e.g. 1h EMA20 vs EMA50)" to Condition.HtfTrend(up = true),
+    "Stochastic cross in the oversold / overbought zone" to Condition.StochZoneTrade(Side.BULLISH),
     "PATTERNS, TREND & NEWS" to null,
     "Candle pattern (engulfing, pin bar, star…)" to Condition.CandlePattern(Side.BULLISH, Patterns.Kind.ANY),
     "Supertrend flips up / down" to Condition.SupertrendFlip(Side.BULLISH),
@@ -836,6 +838,23 @@ private fun ConditionFields(c: Condition, onChange: (Condition) -> Unit) {
                 IntField("Look back (bars)", c.lookback, { onChange(c.copy(lookback = it)) }, Modifier.weight(1f), min = 3)
                 NumberField("Min gap × ATR", c.minAtr, { onChange(c.copy(minAtr = it)) }, Modifier.weight(1f))
             }
+        }
+        is Condition.HtfTrend -> {
+            ChoiceChips(listOf(true, false), c.up, { if (it) "Uptrend" else "Downtrend" }) { onChange(c.copy(up = it)) }
+            ChoiceChips(listOf(60, 240, 1440), c.htfMinutes, { if (it >= 1440) "Daily" else "${it / 60}h" }) { onChange(c.copy(htfMinutes = it)) }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                IntField("Fast MA", c.fast, { onChange(c.copy(fast = it)) }, Modifier.weight(1f), min = 2)
+                IntField("Slow MA", c.slow, { onChange(c.copy(slow = it)) }, Modifier.weight(1f), min = 3)
+            }
+            Hint("Read on closed higher-timeframe candles built from this chart, so it never uses an unfinished hour.")
+        }
+        is Condition.StochZoneTrade -> {
+            ChoiceChips(Side.entries, c.side, { it.label }) { onChange(c.copy(side = it)) }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                NumberField("Oversold", c.oversold, { onChange(c.copy(oversold = it)) }, Modifier.weight(1f))
+                NumberField("Overbought", c.overbought, { onChange(c.copy(overbought = it)) }, Modifier.weight(1f))
+            }
+            Hint("%K crosses %D inside the zone. In a strategy alert: stop beyond that candle, take profit when %K reaches the opposite zone.")
         }
         is Condition.FibPullback -> {
             ChoiceChips(Side.entries, c.side, { it.label }) { onChange(c.copy(side = it)) }

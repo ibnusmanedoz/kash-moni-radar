@@ -47,6 +47,12 @@ enum class Side(val label: String) { BULLISH("bullish"), BEARISH("bearish") }
  */
 interface StructureExits {
     fun exits(s: CandleSeries): Pair<DoubleArray, DoubleArray>
+
+    /**
+     * v1.16 — an exit that is a condition, not a price (e.g. "Stochastic reaches 80"). When set, the
+     * target array is ignored and the trade closes at the close of the first bar this fires on.
+     */
+    fun exitWhen(): Condition? = null
 }
 
 /**
@@ -507,6 +513,96 @@ sealed class Condition {
             }
             return Scan(sig, stop, target)
         }
+    }
+
+    /**
+     * v1.16 — the higher-timeframe trend from inside a lower-timeframe series: the candles are grouped
+     * into [htfMinutes] buckets and the moving averages are read on CLOSED buckets only (a bucket
+     * counts once its whole hour has ended by this bar's close), so there is no look-ahead.
+     */
+    @Serializable
+    @SerialName("htf_trend")
+    data class HtfTrend(
+        val up: Boolean = true,
+        val htfMinutes: Int = 60,
+        val fast: Int = 20,
+        val slow: Int = 50,
+        val kind: MaKind = MaKind.EMA,
+    ) : Condition() {
+        override fun signal(s: CandleSeries): BooleanArray {
+            val n = s.size
+            val out = BooleanArray(n)
+            if (n == 0) return out
+            if (htfMinutes <= s.timeframeMinutes) {
+                val f = ma(s.closes, fast, kind)
+                val sl = ma(s.closes, slow, kind)
+                for (i in 0 until n) if (Series.defined(f[i]) && Series.defined(sl[i])) out[i] = if (up) f[i] > sl[i] else f[i] < sl[i]
+                return out
+            }
+            val span = htfMinutes * 60L
+            val starts = ArrayList<Long>()
+            val closes = ArrayList<Double>()
+            for (c in s.candles) {
+                val b = Math.floorDiv(c.timeSec, span) * span
+                if (starts.isEmpty() || starts[starts.size - 1] != b) { starts += b; closes += c.close } else closes[closes.size - 1] = c.close
+            }
+            val hc = closes.toDoubleArray()
+            val f = ma(hc, fast, kind)
+            val sl = ma(hc, slow, kind)
+            var done = -1                                   // latest bucket fully closed by bar i
+            for (i in 0 until n) {
+                val barClose = s.candles[i].timeSec + s.timeframeMinutes * 60L
+                while (done + 1 < starts.size && starts[done + 1] + span <= barClose) done++
+                if (done >= 0 && Series.defined(f[done]) && Series.defined(sl[done])) {
+                    out[i] = if (up) f[done] > sl[done] else f[done] < sl[done]
+                }
+            }
+            return out
+        }
+        override fun describe() =
+            "${htfMinutes / 60}h trend ${if (up) "up" else "down"}: $kind($fast) ${if (up) ">" else "<"} $kind($slow) on closed ${htfMinutes / 60}h candles"
+    }
+
+    /**
+     * v1.16 — the user's stochastic trade: %K crosses %D inside the oversold zone (bullish) or the
+     * overbought zone (bearish). Stop just beyond the candle that made the cross; take profit when
+     * %K reaches the opposite zone (closed at that bar's close). Pair it with [HtfTrend].
+     */
+    @Serializable
+    @SerialName("stoch_zone_trade")
+    data class StochZoneTrade(
+        val side: Side = Side.BULLISH,
+        val oversold: Double = 20.0,
+        val overbought: Double = 80.0,
+        val k: Int = 14, val d: Int = 3, val slowing: Int = 3,
+    ) : Condition(), StructureExits {
+        override fun signal(s: CandleSeries): BooleanArray {
+            val r = Stochastic.compute(s.highs, s.lows, s.closes, k, d, slowing)
+            val n = s.size
+            return BooleanArray(n) { i ->
+                if (i < 1) return@BooleanArray false
+                val k0 = r.k[i - 1]; val d0 = r.d[i - 1]; val k1 = r.k[i]; val d1 = r.d[i]
+                if (!(Series.defined(k0) && Series.defined(d0) && Series.defined(k1) && Series.defined(d1))) return@BooleanArray false
+                if (side == Side.BULLISH) k0 <= d0 && k1 > d1 && k0 < oversold
+                else k0 >= d0 && k1 < d1 && k0 > overbought
+            }
+        }
+        override fun exits(s: CandleSeries): Pair<DoubleArray, DoubleArray> {
+            val sig = signal(s)
+            val atr = Atr.compute(s.highs, s.lows, s.closes)
+            val stop = DoubleArray(s.size) { Double.NaN }
+            for (i in 0 until s.size) if (sig[i]) {
+                val buf = if (Series.defined(atr[i])) 0.1 * atr[i] else 0.0
+                stop[i] = if (side == Side.BULLISH) s.lows[i] - buf else s.highs[i] + buf
+            }
+            return stop to DoubleArray(s.size) { Double.NaN }
+        }
+        override fun exitWhen(): Condition =
+            if (side == Side.BULLISH) StochCompare(overbought, Compare.GREATER, StochLine.K, k, d, slowing)
+            else StochCompare(oversold, Compare.LESS, StochLine.K, k, d, slowing)
+        override fun describe() =
+            "Stoch($k,$d,$slowing) %K crosses %D in the " + (if (side == Side.BULLISH) "oversold zone (< ${fmt(oversold)})" else "overbought zone (> ${fmt(overbought)})") +
+                " · stop beyond that candle, take profit when %K reaches " + (if (side == Side.BULLISH) fmt(overbought) else fmt(oversold))
     }
 
     // -------------------------------------------------------------------------------- candles / volume / trend
