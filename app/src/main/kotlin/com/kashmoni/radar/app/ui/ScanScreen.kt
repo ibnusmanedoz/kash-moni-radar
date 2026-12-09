@@ -93,9 +93,9 @@ private val barChoices = listOf(500, 1000, 2000)
  * undecided samples to the bottom, and never shows a headline number without its sample size.
  */
 @Composable
-fun ScanScreen(onBack: () -> Unit) {
+fun ScanScreen(onBack: () -> Unit, initialStrategyId: String? = null) {
     val scannable = remember { Strategies.all.filter { it.available } }
-    var strategyId by rememberSaveable { mutableStateOf(scannable.firstOrNull()?.id ?: "") }
+    var strategyId by rememberSaveable { mutableStateOf(initialStrategyId?.takeIf { id -> scannable.any { it.id == id } } ?: scannable.firstOrNull()?.id ?: "") }
     var kind by rememberSaveable { mutableStateOf(ScanKind.MY_ALERTS) }
     var scope by rememberSaveable { mutableStateOf(ScanScope.METALS) }
     var session by rememberSaveable { mutableStateOf(Session.at(System.currentTimeMillis() / 1000)) }

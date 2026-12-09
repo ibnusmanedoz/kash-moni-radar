@@ -148,19 +148,9 @@ fun SettingsScreen(onBack: () -> Unit, onAskNotifications: () -> Unit, onOpenToo
             TelegramSection()
             MarketSection()
 
-            SectionCard(title = "Tools") {
-                ToolRow(
-                    "Trade plan",
-                    "Entry, stop, target in R and position size before you place it",
-                ) { onOpenTool(RadarTool.PLAN) }
-                ToolRow(
-                    "News calendar",
-                    "This week's high-impact events and the news pause window",
-                ) { onOpenTool(RadarTool.NEWS) }
-                ToolRow(
-                    "Scan markets",
-                    "Run one strategy across many markets and see where it has actually worked",
-                ) { onOpenTool(RadarTool.SCAN) }
+            // v1.13: Trade plan, News and Scan live where they're used (Markets, Decide, Journal,
+            // Strategies, and the news strip). Only Backup stays here.
+            SectionCard(title = "Backup") {
                 ToolRow(
                     "Backup & restore",
                     "Move alerts and settings to a new phone, export the journal",

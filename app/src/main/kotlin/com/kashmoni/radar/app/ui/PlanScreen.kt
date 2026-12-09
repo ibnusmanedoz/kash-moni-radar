@@ -58,15 +58,15 @@ import com.kashmoni.radar.core.plan.TradePlan
  * leaves a price-touch alert at the entry instead.
  */
 @Composable
-fun PlanScreen(onBack: () -> Unit, onSetAlert: (AlertRule) -> Unit) {
+fun PlanScreen(onBack: () -> Unit, onSetAlert: (AlertRule) -> Unit, seed: PlanSeed? = null) {
     val st by Radar.settings.settings.collectAsState()
 
-    var symbol by rememberSaveable { mutableStateOf("BTCUSDT") }
-    var tfMin by rememberSaveable { mutableIntStateOf(15) }
-    var buy by rememberSaveable { mutableStateOf(true) }
-    var entry by rememberSaveable { mutableDoubleStateOf(Double.NaN) }
-    var stop by rememberSaveable { mutableDoubleStateOf(Double.NaN) }
-    var targetR by rememberSaveable { mutableDoubleStateOf(2.0) }
+    var symbol by rememberSaveable { mutableStateOf(seed?.symbol ?: "BTCUSDT") }
+    var tfMin by rememberSaveable { mutableIntStateOf(seed?.tfMin ?: 15) }
+    var buy by rememberSaveable { mutableStateOf(seed?.buy ?: true) }
+    var entry by rememberSaveable { mutableDoubleStateOf(seed?.entry ?: Double.NaN) }
+    var stop by rememberSaveable { mutableDoubleStateOf(seed?.stop ?: Double.NaN) }
+    var targetR by rememberSaveable { mutableDoubleStateOf(seed?.targetR ?: 2.0) }
     var chaseR by rememberSaveable { mutableDoubleStateOf(0.5) }
 
     // Bumped whenever a field is filled in for the user, so the text fields pick the value up.
@@ -74,7 +74,11 @@ fun PlanScreen(onBack: () -> Unit, onSetAlert: (AlertRule) -> Unit) {
     var series by remember { mutableStateOf<CandleSeries?>(null) }
     var atr by remember { mutableDoubleStateOf(Double.NaN) }
     var lastPrice by remember { mutableDoubleStateOf(Double.NaN) }
-    var filledKey by remember { mutableStateOf("") }
+    // A seed that brings its own entry and stop (a fired alert's levels) must not be overwritten
+    // by the auto-fill below, so mark this symbol/timeframe as already filled.
+    var filledKey by remember {
+        mutableStateOf(if (seed?.entry != null && seed.stop != null) "${seed.symbol}|${seed.tfMin}" else "")
+    }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var reload by remember { mutableIntStateOf(0) }

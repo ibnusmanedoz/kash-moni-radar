@@ -138,7 +138,7 @@ fun alertFromStrategy(c: Candidate, symbol: String): AlertRule {
 }
 
 @Composable
-fun DecideScreen(onSetAlert: (AlertRule) -> Unit) {
+fun DecideScreen(onSetAlert: (AlertRule) -> Unit, onPlan: (PlanSeed) -> Unit = {}) {
     var symbol by rememberSaveable { mutableStateOf("XAUUSD") }
     var picking by remember { mutableStateOf(false) }
     var reload by remember { mutableIntStateOf(0) }
@@ -197,7 +197,21 @@ fun DecideScreen(onSetAlert: (AlertRule) -> Unit) {
                 }
 
                 recommendations.take(3).forEachIndexed { i, c ->
-                    StrategyCard(rank = i + 1, c = c, onSetAlert = { onSetAlert(alertFromStrategy(c, st.instrument.symbol)) })
+                    StrategyCard(
+                        rank = i + 1,
+                        c = c,
+                        onSetAlert = { onSetAlert(alertFromStrategy(c, st.instrument.symbol)) },
+                        onPlan = {
+                            onPlan(
+                                PlanSeed(
+                                    symbol = st.instrument.symbol,
+                                    tfMin = c.strategy.entryTf.first().minutes,
+                                    buy = c.direction == Direction.LONG,
+                                    targetR = c.strategy.targetR.takeIf { it > 0.0 },
+                                ),
+                            )
+                        },
+                    )
                 }
                 // SPEC §17.2. The card sits under the picks on purpose: when set-ups are already on offer it
                 // must ask about the NEXT one, never read as "nothing here" — that contradicted the list above.
@@ -290,7 +304,7 @@ private fun scoreColor(score: Int): Color = when {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun StrategyCard(rank: Int, c: Candidate, onSetAlert: () -> Unit) {
+private fun StrategyCard(rank: Int, c: Candidate, onSetAlert: () -> Unit, onPlan: () -> Unit) {
     val s: StrategyDef = c.strategy
     SectionCard(title = "#$rank", accent = scoreColor(c.score)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -333,7 +347,10 @@ private fun StrategyCard(rank: Int, c: Candidate, onSetAlert: () -> Unit) {
         Text("Entry rules", fontSize = 12.sp, color = TextMid)
         s.conditions(c.direction).forEach { Text("• ${it.describe()}", fontSize = 13.sp) }
         Hint("Exit: stop ${fmtOrDash(s.stopAtr, 1)}× ATR(14), target ${fmtOrDash(s.targetR, 1)}R, time-out after ${s.maxBars} bars.")
-        Button(onClick = onSetAlert) { Text("Set alert with this") }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = onSetAlert) { Text("Set alert with this") }
+            OutlinedButton(onClick = onPlan) { Text("Plan it") }
+        }
     }
 }
 
