@@ -374,15 +374,10 @@ private fun ScanSection() {
                 "Every market is one request, one after another, so a sweep of 60 takes roughly half as long again as 40.",
         )
         Text(
-            "Manual list: " + if (st.scanManualSymbols.isEmpty()) "empty" else st.scanManualSymbols.joinToString(", "),
+            "Watchlist: " + if (st.watchlist.isNullOrEmpty()) "empty" else st.watchlist!!.joinToString(", "),
             fontSize = 12.sp,
             color = TextMid,
         )
-        Hint("The manual list is what the Scan screen\u2019s \"Manual list\" scope runs over. Pick it there, or clear it here.")
-        if (st.scanManualSymbols.isNotEmpty()) {
-            TextButton(onClick = { Radar.settings.update { it.copy(scanManualSymbols = emptyList()) } }) {
-                Text("Clear the manual list")
-            }
-        }
+        Hint("Markets shows only your watchlist, and Scan sweeps only it. Star markets in Markets to change it.")
     }
 }
