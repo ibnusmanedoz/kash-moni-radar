@@ -243,6 +243,17 @@ object Strategies {
             maxBars = 48,
             exitText = "tight stop just beyond the entry candle (the whole pattern for a star), target the leg's end, time-out after 48 bars",
         ),
+        StrategyDef(
+            id = "htf-stoch-zone", name = "1h Trend + Stochastic Zone",
+            summary = "Trade with the 1h trend (EMA20 vs EMA50 on closed 1h candles). Enter on 15m or 5m when Stochastic %K crosses %D in the oversold zone (buys) or overbought zone (sells).",
+            markets = setOf(MarketClass.FOREX, MarketClass.METALS, MarketClass.INDICES, MarketClass.CRYPTO_FUT, MarketClass.SYNTHETICS),
+            entryTf = listOf(Timeframe.M15, Timeframe.M5), trendTf = Timeframe.H1,
+            likes = TREND + HTF + setOf("normal", "london", "ny"), avoids = setOf("ranging"),
+            long = listOf(Condition.HtfTrend(up = true), Condition.StochZoneTrade(Side.BULLISH)),
+            short = listOf(Condition.HtfTrend(up = false), Condition.StochZoneTrade(Side.BEARISH)),
+            maxBars = 48,
+            exitText = "stop just beyond the candle that made the Stochastic cross; take profit when %K reaches the opposite zone (80 for buys, 20 for sells), closed at that candle's close; time-out after 48 bars",
+        ),
     )
 
     fun byId(id: String): StrategyDef? = all.firstOrNull { it.id == id }

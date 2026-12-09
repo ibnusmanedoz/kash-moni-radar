@@ -1,5 +1,6 @@
 package com.kashmoni.radar.core.plan
 
+import com.kashmoni.radar.core.alert.Condition
 import com.kashmoni.radar.core.indicators.Atr
 import com.kashmoni.radar.core.indicators.Series
 import com.kashmoni.radar.core.market.Instrument
@@ -63,11 +64,20 @@ data class LevelSet(
     /** Bars after entry before the time-out closes the trade at market. */
     val maxBars: Int = 48,
     val source: LevelSource = LevelSource.SIGNAL,
+    /**
+     * v1.16 - set when the take-profit is a condition, not a price (e.g. "Stochastic reaches 80").
+     * Then [target] is only a placeholder equal to the entry, [targetR] is 0, and settling closes the
+     * trade at the close of the first bar this fires on.
+     */
+    val exitWhen: Condition? = null,
 ) {
+    /** true when the take-profit is a condition ([exitWhen]) rather than a price. */
+    val indicatorExit: Boolean get() = exitWhen != null
+
     /** Price distance from entry to stop — "1R" in every other number the app shows. */
     val risk: Double get() = abs(entry - stop)
 
-    val reward: Double get() = abs(target - entry)
+    val reward: Double get() = if (indicatorExit) 0.0 else abs(target - entry)
 
     /** Reward ÷ risk, measured from this entry. Late fills shrink it; that is the honest number. */
     val rr: Double get() = if (risk <= 0.0) 0.0 else reward / risk
@@ -162,6 +172,16 @@ object Levels {
         // Structure strategies: the same per-bar stop/target the backtest used (no ATR multiples).
         val structure = strategy.conditions(if (buy) Direction.LONG else Direction.SHORT)
             .firstNotNullOfOrNull { it as? com.kashmoni.radar.core.alert.StructureExits }
+        val exitRule = structure?.exitWhen()
+        if (structure != null && exitRule != null) {
+            val stop = structure.exits(series).first.getOrNull(index) ?: return null
+            if (!stop.isFinite() || (if (buy) stop >= entry else stop <= entry)) return null
+            return LevelSet(
+                buy = buy, signalEntry = entry, entry = entry, stop = stop, target = entry, atr = atr,
+                stopAtr = abs(entry - stop) / atr, targetR = 0.0,
+                costPct = Backtester.costPct(market), maxBars = strategy.maxBars, exitWhen = exitRule,
+            )
+        }
         if (structure != null) {
             val (stops, targets) = structure.exits(series)
             val stop = stops.getOrNull(index) ?: return null
@@ -226,7 +246,7 @@ object Levels {
             return "That fill is already past the stop, so this trade was stopped out the moment it opened. " +
                 "Check the price, or re-anchor the stop and target to your fill."
         }
-        val pastTarget = if (levels.buy) fill >= levels.target else fill <= levels.target
+        val pastTarget = !levels.indicatorExit && (if (levels.buy) fill >= levels.target else fill <= levels.target)
         if (pastTarget) return "That fill is already past the target, so there was nothing left to win from it. Check the price."
         return null
     }
@@ -259,14 +279,19 @@ object Levels {
         }
         val long = levels.buy
         val last = min(n - 1, i + levels.maxBars)
+        val exitSig = levels.exitWhen?.signal(series)
         for (j in i + 1..last) {
             val hitStop = if (long) series.lows[j] <= levels.stop else series.highs[j] >= levels.stop
-            val hitTarget = if (long) series.highs[j] >= levels.target else series.lows[j] <= levels.target
+            val hitTarget = exitSig == null && (if (long) series.highs[j] >= levels.target else series.lows[j] <= levels.target)
             if (hitStop) {
                 return SettleResult(SettleReason.STOP, levels.stop, levels.rFor(levels.stop), j - i, series.candles[j].timeSec)
             }
             if (hitTarget) {
                 return SettleResult(SettleReason.TARGET, levels.target, levels.rFor(levels.target), j - i, series.candles[j].timeSec)
+            }
+            if (exitSig != null && exitSig[j]) {
+                val px = series.closes[j]
+                return SettleResult(SettleReason.TARGET, px, levels.rFor(px), j - i, series.candles[j].timeSec)
             }
         }
         if (last == n - 1 && last - i < levels.maxBars) {
@@ -281,9 +306,10 @@ object Levels {
     /** One line for a notification, a Telegram copy or the ringing screen. */
     fun planLine(levels: LevelSet, instrument: Instrument?): String {
         val p = { v: Double -> Points.price(instrument, v, levels.entry) }
-        val parts = mutableListOf("SL ${p(levels.stop)}", "TP ${p(levels.target)}")
+        val tp = levels.exitWhen?.let { "TP when ${it.describe()}" } ?: "TP ${p(levels.target)}"
+        val parts = mutableListOf("SL ${p(levels.stop)}", tp)
         parts += "risk ${Points.distance(instrument, levels.risk, levels.entry)} (${"%.2f".format(levels.riskPctOfPrice)}%)"
-        parts += "R:R ${"%.1f".format(levels.rr)}"
+        if (!levels.indicatorExit) parts += "R:R ${"%.1f".format(levels.rr)}"
         if (levels.source != LevelSource.SIGNAL) parts += "from your fill ${p(levels.entry)}"
         if (levels.costPct > 0.0) parts += "costs ${"%.2f".format(levels.costPct)}%"
         return parts.joinToString(" · ")
@@ -298,12 +324,15 @@ object Levels {
         } else {
             "Your fill ${p(levels.entry)} · signal bar was ${p(levels.signalEntry)}"
         }
-        out += "SL ${p(levels.stop)} · TP ${p(levels.target)}"
+        out += if (levels.indicatorExit) "SL ${p(levels.stop)} · TP when ${levels.exitWhen!!.describe()}"
+        else "SL ${p(levels.stop)} · TP ${p(levels.target)}"
         out += "risk ${Points.distance(instrument, levels.risk, levels.entry)} " +
-            "(${"%.2f".format(levels.riskPctOfPrice)}% of price) · R:R ${"%.2f".format(levels.rr)} · " +
+            "(${"%.2f".format(levels.riskPctOfPrice)}% of price) · " +
+            (if (levels.indicatorExit) "" else "R:R ${"%.2f".format(levels.rr)} · ") +
             "ATR(14) ${Points.distance(instrument, levels.atr, levels.entry)}"
         slippageText(levels, instrument)?.let { out += it }
-        out += "stop = ${"%.1f".format(levels.stopAtr)}×ATR · target = ${"%.1f".format(levels.targetR)}R · " +
+        out += "stop = ${"%.1f".format(levels.stopAtr)}×ATR · " +
+            (if (levels.indicatorExit) "take profit on the indicator · " else "target = ${"%.1f".format(levels.targetR)}R · ") +
             "time-out after ${levels.maxBars} bars" +
             (if (levels.costPct > 0.0) " · includes ${"%.2f".format(levels.costPct)}% round-trip costs" else "")
         if (levels.source == LevelSource.REANCHORED) out += "Stop and target re-anchored to your fill, so the risk distance stays the same."

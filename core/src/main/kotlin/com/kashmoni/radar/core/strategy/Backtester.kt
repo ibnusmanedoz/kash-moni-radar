@@ -72,7 +72,10 @@ object Backtester {
         val signal = entries(s, conditions)
         val atr = Atr.compute(s.highs, s.lows, s.closes)
         // A structure strategy (e.g. the Fib pullback) brings its own stop and target per bar.
-        val structure = conditions.firstNotNullOfOrNull { it as? StructureExits }?.exits(s)
+        val structCond = conditions.firstNotNullOfOrNull { it as? StructureExits }
+        val structure = structCond?.exits(s)
+        // v1.16: an exit that is a condition (e.g. Stochastic reaches 80) instead of a price target
+        val exitSig = structCond?.exitWhen()?.signal(s)
         val out = ArrayList<Trade>()
         var i = 0
         while (i < n - 1) {
@@ -84,23 +87,28 @@ object Backtester {
             if (structure != null) {
                 stop = structure.first[i]
                 target = structure.second[i]
-                val sane = stop.isFinite() && target.isFinite() &&
-                    (if (long) stop < entry && target > entry else stop > entry && target < entry)
+                val sane = stop.isFinite() && (if (long) stop < entry else stop > entry) &&
+                    (exitSig != null || target.isFinite() && (if (long) target > entry else target < entry))
                 if (!sane) { i++; continue }
             } else {
                 stop = if (long) entry - stopAtr * atr[i] else entry + stopAtr * atr[i]
                 target = if (long) entry + targetR * stopAtr * atr[i] else entry - targetR * stopAtr * atr[i]
             }
             val risk = kotlin.math.abs(entry - stop)
-            val rTarget = kotlin.math.abs(target - entry) / risk
+            val rTarget = if (target.isFinite()) kotlin.math.abs(target - entry) / risk else 0.0
             var exit = -1
             var r = 0.0
             val last = minOf(n - 1, i + maxBars)
             for (j in i + 1..last) {
                 val hitStop = if (long) s.lows[j] <= stop else s.highs[j] >= stop
-                val hitTarget = if (long) s.highs[j] >= target else s.lows[j] <= target
+                val hitTarget = exitSig == null && (if (long) s.highs[j] >= target else s.lows[j] <= target)
                 if (hitStop) { exit = j; r = -1.0; break }
                 if (hitTarget) { exit = j; r = rTarget; break }
+                if (exitSig != null && exitSig[j]) {
+                    exit = j
+                    r = (if (long) s.closes[j] - entry else entry - s.closes[j]) / risk
+                    break
+                }
             }
             if (exit < 0) {
                 if (last == n - 1 && last - i < maxBars) break   // still open at the end of the data: don't count it
