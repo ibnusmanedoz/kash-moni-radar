@@ -847,7 +847,11 @@ private fun ConditionFields(c: Condition, onChange: (Condition) -> Unit) {
                 NumberField("From fib", c.shallow, { onChange(c.copy(shallow = it)) }, Modifier.weight(1f))
                 NumberField("To fib", c.deep, { onChange(c.copy(deep = it)) }, Modifier.weight(1f))
             }
-            Hint("Fires on an engulfing, pin bar or star in the pullback zone of a leg that broke structure. Used in a strategy alert, the stop and target come from the leg.")
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Tight stop under the entry candle", fontSize = 13.sp, modifier = Modifier.weight(1f))
+                Switch(checked = c.stopAtCandle, onCheckedChange = { onChange(c.copy(stopAtCandle = it)) })
+            }
+            Hint("Fires on an engulfing, pin bar or star in the pullback zone of a leg that broke structure. Off = stop beyond the leg's start. Target is the leg's end.")
         }
         is Condition.CandlePattern -> {
             ChoiceChips(Side.entries, c.side, { it.label }) { onChange(c.copy(side = it)) }

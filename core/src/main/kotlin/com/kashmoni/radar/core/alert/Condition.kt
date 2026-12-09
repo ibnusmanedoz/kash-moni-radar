@@ -402,12 +402,15 @@ sealed class Condition {
         val minLegAtr: Double = 2.0,
         val shallow: Double = 0.5,
         val deep: Double = 0.786,
+        /** true (default since v1.15.1) = tight stop just beyond the entry candle; false = beyond the leg's start. */
+        val stopAtCandle: Boolean = true,
     ) : Condition(), StructureExits {
         override fun signal(s: CandleSeries): BooleanArray = scan(s).signal
         override fun exits(s: CandleSeries): Pair<DoubleArray, DoubleArray> = scan(s).let { it.stop to it.target }
         override fun describe() =
             "${if (side == Side.BULLISH) "Bullish" else "Bearish"} impulse leg (breaks structure), pullback past " +
-                "${fmt(shallow)} up to ${fmt(deep)}, then a reversal candle · stop past the leg's start, target the leg's end"
+                "${fmt(shallow)} up to ${fmt(deep)}, then a reversal candle · stop past the " +
+                (if (stopAtCandle) "entry candle" else "leg's start") + ", target the leg's end"
 
         private class Scan(val signal: BooleanArray, val stop: DoubleArray, val target: DoubleArray)
 
@@ -483,17 +486,22 @@ sealed class Condition {
                 var touched = false
                 for (j in i - near + 1..i) if (!beyond(opp[j], lvlShallow)) touched = true
                 if (!touched || !beyond(s.closes[i], lvlDeep)) continue
-                val pat = if (bull) {
-                    Patterns.bullish(s, i, Patterns.Kind.ENGULFING) ?: Patterns.bullish(s, i, Patterns.Kind.PIN_BAR)
-                        ?: Patterns.bullish(s, i, Patterns.Kind.STAR)
-                } else {
-                    Patterns.bearish(s, i, Patterns.Kind.ENGULFING) ?: Patterns.bearish(s, i, Patterns.Kind.PIN_BAR)
-                        ?: Patterns.bearish(s, i, Patterns.Kind.STAR)
+                fun found(k: Patterns.Kind) = if (bull) Patterns.bullish(s, i, k) != null else Patterns.bearish(s, i, k) != null
+                // which candles make up the entry pattern: the entry candle, or all three for a star
+                val first = when {
+                    found(Patterns.Kind.ENGULFING) || found(Patterns.Kind.PIN_BAR) -> i
+                    found(Patterns.Kind.STAR) -> maxOf(0, i - 2)
+                    else -> -1
                 }
-                if (pat == null) continue
+                if (first < 0) continue
                 val buf = if (Series.defined(atr[i])) 0.1 * atr[i] else 0.0
+                val anchor = if (stopAtCandle) {
+                    var a = opp[first]
+                    for (j in first..i) if (beyond(a, opp[j])) a = opp[j]   // lowest low (bull) of the pattern
+                    a
+                } else legStart
                 sig[i] = true
-                stop[i] = if (bull) legStart - buf else legStart + buf
+                stop[i] = if (bull) anchor - buf else anchor + buf
                 target[i] = legEnd
                 used = true
             }
