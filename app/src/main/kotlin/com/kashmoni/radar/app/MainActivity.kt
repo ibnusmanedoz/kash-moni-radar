@@ -127,7 +127,9 @@ fun RadarApp() {
                 SettingsScreen(
                     onBack = { settings = false },
                     onAskNotifications = askNotifications,
-                    onOpenTool = { tool = it },
+                    // Close Settings as the tool opens: Settings is drawn before tools, so leaving it
+                    // open hid every tool behind it ("tapping a tool does nothing").
+                    onOpenTool = { settings = false; tool = it },
                 )
             }
         }
