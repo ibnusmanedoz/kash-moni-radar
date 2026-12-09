@@ -56,6 +56,7 @@ import com.kashmoni.radar.app.ui.DecideScreen
 import com.kashmoni.radar.app.ui.JournalScreen
 import com.kashmoni.radar.app.ui.MarketsScreen
 import com.kashmoni.radar.app.ui.NewsScreen
+import com.kashmoni.radar.app.ui.PlanSeed
 import com.kashmoni.radar.app.ui.PlanScreen
 import com.kashmoni.radar.app.ui.RadarTool
 import com.kashmoni.radar.app.ui.ScanScreen
@@ -94,6 +95,12 @@ fun RadarApp() {
     var editing by remember { mutableStateOf<AlertRule?>(null) }
     var settings by rememberSaveable { mutableStateOf(false) }
     var tool by rememberSaveable { mutableStateOf<RadarTool?>(null) }
+    // v1.13: tools open from where they're used, with what you were looking at already filled in.
+    var planSeed by remember { mutableStateOf<PlanSeed?>(null) }
+    var scanStrategy by remember { mutableStateOf<String?>(null) }
+    val openPlan: (PlanSeed) -> Unit = { planSeed = it; tool = RadarTool.PLAN }
+    val openScan: (String?) -> Unit = { scanStrategy = it; tool = RadarTool.SCAN }
+    val openNews: () -> Unit = { tool = RadarTool.NEWS }
 
     // M6 — a quiet nudge: how many fired alerts still have no answer from you.
     val fired by Radar.log.events.collectAsState()
@@ -144,9 +151,10 @@ fun RadarApp() {
                     RadarTool.PLAN -> PlanScreen(
                         onBack = { tool = null },
                         onSetAlert = { tool = null; editing = it },
+                        seed = planSeed,
                     )
                     RadarTool.NEWS -> NewsScreen(onBack = { tool = null })
-                    RadarTool.SCAN -> ScanScreen(onBack = { tool = null })
+                    RadarTool.SCAN -> ScanScreen(onBack = { tool = null }, initialStrategyId = scanStrategy)
                     RadarTool.BACKUP -> BackupScreen(onBack = { tool = null })
                 }
             }
@@ -199,15 +207,20 @@ fun RadarApp() {
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
             when (tab) {
-                Tab.Markets -> MarketsScreen(onNewAlert = { symbol, tf -> editing = newAlert(symbol, tf) })
-                Tab.Decide -> DecideScreen(onSetAlert = { editing = it })
-                Tab.Strategies -> StrategiesScreen(onSetAlert = { editing = it })
+                Tab.Markets -> MarketsScreen(
+                    onNewAlert = { symbol, tf -> editing = newAlert(symbol, tf) },
+                    onPlan = openPlan,
+                    onNews = openNews,
+                )
+                Tab.Decide -> DecideScreen(onSetAlert = { editing = it }, onPlan = openPlan)
+                Tab.Strategies -> StrategiesScreen(onSetAlert = { editing = it }, onScan = openScan)
                 Tab.Alerts -> AlertsScreen(
                     onEdit = { editing = it },
                     onNew = { editing = newAlert() },
                     onOpenSettings = { settings = true },
+                    onNews = openNews,
                 )
-                Tab.Journal -> JournalScreen()
+                Tab.Journal -> JournalScreen(onPlan = openPlan)
             }
         }
     }

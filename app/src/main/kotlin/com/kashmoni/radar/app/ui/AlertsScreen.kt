@@ -49,7 +49,7 @@ import com.kashmoni.radar.core.market.Timeframe
 
 /** Alerts tab: every saved alert with an on/off switch. Tap one to edit it. */
 @Composable
-fun AlertsScreen(onEdit: (AlertRule) -> Unit, onNew: () -> Unit, onOpenSettings: () -> Unit) {
+fun AlertsScreen(onEdit: (AlertRule) -> Unit, onNew: () -> Unit, onOpenSettings: () -> Unit, onNews: () -> Unit = {}) {
     val context = LocalContext.current
     val rules by Radar.alerts.rules.collectAsState()
     val status by Radar.engine.status.collectAsState()
@@ -92,6 +92,7 @@ fun AlertsScreen(onEdit: (AlertRule) -> Unit, onNew: () -> Unit, onOpenSettings:
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 item { Spacer(Modifier.height(4.dp)) }
+                item { NewsStrip(onOpen = onNews) }
                 items(rules, key = { it.id }) { rule ->
                     // A strategy watch has no conditions to edit, so it opens its own small dialog
                     // instead of the condition builder (SPEC §17.2).

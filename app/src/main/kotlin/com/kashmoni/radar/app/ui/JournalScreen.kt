@@ -60,7 +60,7 @@ import kotlinx.coroutines.launch
  * ranker uses before it recommends anything.
  */
 @Composable
-fun JournalScreen() {
+fun JournalScreen(onPlan: (PlanSeed) -> Unit = {}) {
     val events by Radar.log.events.collectAsState()
     var confirmClear by remember { mutableStateOf(false) }
     var answering by remember { mutableStateOf<FireEvent?>(null) }
@@ -112,6 +112,19 @@ fun JournalScreen() {
                     event = e,
                     onTook = { answering = e },
                     onSkip = { Radar.log.journal(e.id, taken = false) },
+                    onPlan = {
+                        val l = e.levels
+                        onPlan(
+                            PlanSeed(
+                                symbol = e.symbol,
+                                tfMin = e.timeframeMin,
+                                buy = e.direction != com.kashmoni.radar.core.alert.AlertDirection.SELL,
+                                entry = l?.entry,
+                                stop = l?.stop,
+                                targetR = l?.targetR,
+                            ),
+                        )
+                    },
                 )
             }
         }
@@ -235,7 +248,7 @@ private fun BreakdownCard(byGrade: List<com.kashmoni.radar.core.alert.GradeStats
 
 /** An alert waiting for an answer: one tap either way, and the trade result if you took it. */
 @Composable
-private fun PendingCard(event: FireEvent, onTook: () -> Unit, onSkip: () -> Unit) {
+private fun PendingCard(event: FireEvent, onTook: () -> Unit, onSkip: () -> Unit, onPlan: () -> Unit) {
     SectionCard(accent = WarnAmber) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -258,6 +271,7 @@ private fun PendingCard(event: FireEvent, onTook: () -> Unit, onSkip: () -> Unit
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             OutlinedButton(onClick = onTook) { Text("I took it") }
             TextButton(onClick = onSkip) { Text("Skipped it") }
+            TextButton(onClick = onPlan) { Text("Plan it") }
         }
         if (event.taken == true) Hint("Taken — the result is still missing. Add it so the record is honest.")
     }

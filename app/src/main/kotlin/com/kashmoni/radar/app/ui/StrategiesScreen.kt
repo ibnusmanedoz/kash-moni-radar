@@ -64,18 +64,22 @@ import java.util.UUID
 
 /** Strategies tab: the 14 built-in strategies, each with a full detail page. */
 @Composable
-fun StrategiesScreen(onSetAlert: (AlertRule) -> Unit) {
+fun StrategiesScreen(onSetAlert: (AlertRule) -> Unit, onScan: (strategyId: String?) -> Unit = {}) {
     var openId by rememberSaveable { mutableStateOf<String?>(null) }
     val open = openId?.let { Strategies.byId(it) }
     if (open != null) {
         BackHandler { openId = null }
-        StrategyDetail(open, onBack = { openId = null }, onSetAlert = onSetAlert)
+        StrategyDetail(open, onBack = { openId = null }, onSetAlert = onSetAlert, onScan = { onScan(open.id) })
         return
     }
 
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         item {
             Hint("Each strategy is a set of exact rules. Tap one for the long and short rules, where it works, exits, and a backtest on any symbol.")
+            Spacer(Modifier.height(8.dp))
+            OutlinedButton(onClick = { onScan(null) }, modifier = Modifier.fillMaxWidth()) {
+                Text("🔭 Scan my watchlist with a strategy")
+            }
             Spacer(Modifier.height(8.dp))
         }
         items(Strategies.all, key = { it.id }) { s ->
@@ -148,7 +152,7 @@ private fun tagWords(tags: Set<String>): String = tags.joinToString(", ") { Rank
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun StrategyDetail(s: StrategyDef, onBack: () -> Unit, onSetAlert: (AlertRule) -> Unit) {
+private fun StrategyDetail(s: StrategyDef, onBack: () -> Unit, onSetAlert: (AlertRule) -> Unit, onScan: () -> Unit) {
     val scope = rememberCoroutineScope()
     var symbol by rememberSaveable(s.id) { mutableStateOf(defaultSymbolFor(s)) }
     var picking by remember { mutableStateOf(false) }
@@ -260,6 +264,11 @@ private fun StrategyDetail(s: StrategyDef, onBack: () -> Unit, onSetAlert: (Aler
                             if (r.signalNow) Pill("Signal on the last closed bar", OkGreen)
                         }
                     }
+                }
+
+                SectionCard(title = "Where does it work?") {
+                    Hint("Run ${s.name} over every market on your watchlist and rank them by how it actually did there.")
+                    OutlinedButton(onClick = onScan) { Text("🔭 Scan my watchlist") }
                 }
 
                 SectionCard(title = "Create an alert") {

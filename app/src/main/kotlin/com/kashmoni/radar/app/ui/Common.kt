@@ -112,6 +112,19 @@ fun <T> ChoiceChips(options: List<T>, selected: T, label: (T) -> String, onSelec
 /** Extra screens that hang off Settings (gear icon) instead of the bottom bar. */
 enum class RadarTool { PLAN, NEWS, BACKUP, SCAN }
 
+/**
+ * v1.13 — what the Trade plan opens with when it's started from a market, a Decide pick or a fired
+ * alert. [entry]/[stop] null = let the plan fill them from the live price and a swing stop.
+ */
+data class PlanSeed(
+    val symbol: String,
+    val tfMin: Int = 15,
+    val buy: Boolean = true,
+    val entry: Double? = null,
+    val stop: Double? = null,
+    val targetR: Double? = null,
+)
+
 /** Number input that keeps whatever the user is typing and only reports valid numbers.
  *  [key] re-seeds the text: change it when the screen fills the field in for the user.
  */

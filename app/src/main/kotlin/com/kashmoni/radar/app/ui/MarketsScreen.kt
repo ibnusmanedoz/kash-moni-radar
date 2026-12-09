@@ -103,7 +103,11 @@ fun trendColor(t: Trend) = when (t) {
 }
 
 @Composable
-fun MarketsScreen(onNewAlert: (symbol: String, timeframeMin: Int) -> Unit) {
+fun MarketsScreen(
+    onNewAlert: (symbol: String, timeframeMin: Int) -> Unit,
+    onPlan: (PlanSeed) -> Unit = {},
+    onNews: () -> Unit = {},
+) {
     var tf by remember { mutableStateOf(Timeframe.M15) }
     var market by remember { mutableStateOf<MarketClass?>(null) }
     var query by remember { mutableStateOf("") }
@@ -130,6 +134,7 @@ fun MarketsScreen(onNewAlert: (symbol: String, timeframeMin: Int) -> Unit) {
 
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         Spacer(Modifier.height(8.dp))
+        NewsStrip(onOpen = onNews)
         Row(verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(
                 value = query,
@@ -199,7 +204,12 @@ fun MarketsScreen(onNewAlert: (symbol: String, timeframeMin: Int) -> Unit) {
                     onNewAlert(inst.symbol, tf.minutes)
                 }) { Text("New alert") }
             },
-            dismissButton = { TextButton(onClick = { detail = null }) { Text("Close") } },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = { detail = null; onPlan(PlanSeed(inst.symbol, tf.minutes)) }) { Text("Plan a trade") }
+                    TextButton(onClick = { detail = null }) { Text("Close") }
+                }
+            },
         )
     }
 }
