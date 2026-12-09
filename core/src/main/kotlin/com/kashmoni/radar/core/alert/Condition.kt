@@ -41,6 +41,15 @@ enum class StochLine(val label: String) { K("%K"), D("%D") }
 enum class Side(val label: String) { BULLISH("bullish"), BEARISH("bearish") }
 
 /**
+ * A condition that also knows where its own trade's stop and target are (chart structure), so the
+ * backtest, the alert's levels and the journal all use those instead of ATR multiples.
+ * Both arrays are indexed like the series; NaN where the condition doesn't fire.
+ */
+interface StructureExits {
+    fun exits(s: CandleSeries): Pair<DoubleArray, DoubleArray>
+}
+
+/**
  * One test against a symbol's candles.
  *
  * [signal] computes the answer for EVERY bar in one pass (indicators are calculated once), which is
@@ -51,15 +60,6 @@ enum class Side(val label: String) { BULLISH("bullish"), BEARISH("bearish") }
  * never rename them.
  */
 @Serializable
-/**
- * A condition that also knows where its own trade's stop and target are (chart structure), so the
- * backtest, the alert's levels and the journal all use those instead of ATR multiples.
- * Both arrays are indexed like the series; NaN where the condition doesn't fire.
- */
-interface StructureExits {
-    fun exits(s: CandleSeries): Pair<DoubleArray, DoubleArray>
-}
-
 sealed class Condition {
     abstract fun signal(s: CandleSeries): BooleanArray
 
