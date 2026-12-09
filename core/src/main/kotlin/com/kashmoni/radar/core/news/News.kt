@@ -39,6 +39,7 @@ object NewsCalendar {
                 if (s.length >= 6) listOf(s.substring(0, 3), s.substring(3, 6)) else listOf("USD")
             }
             MarketClass.METALS, MarketClass.CRYPTO_SPOT, MarketClass.CRYPTO_FUT -> listOf("USD")
+            MarketClass.INDICES -> listOf(inst.quoteCcy ?: "USD")
             MarketClass.SYNTHETICS, null -> emptyList()
         }
     }
@@ -46,7 +47,7 @@ object NewsCalendar {
     /** True when this market reacts to scheduled news (used for the news pause). */
     fun newsSensitive(symbol: String): Boolean {
         val m = Instruments.resolve(symbol)?.market
-        return m == MarketClass.FOREX || m == MarketClass.METALS
+        return m == MarketClass.FOREX || m == MarketClass.METALS || m == MarketClass.INDICES
     }
 
     /** The first high-impact event for this symbol with [timeSec] in [event − before, event + after]. */

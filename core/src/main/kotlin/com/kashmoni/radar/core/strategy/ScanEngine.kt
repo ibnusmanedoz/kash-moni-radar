@@ -318,7 +318,25 @@ object ScanEngine {
 
     /** The markets one sweep runs over: one market class, or everything, capped by [cap]. */
     fun scope(instruments: List<Instrument>, market: MarketClass? = null, cap: Int = MARKET_CAP): List<Instrument> =
-        instruments.filter { market == null || it.market == market }.distinctBy { it.symbol }.take(cap(cap))
+        fairTake(instruments.filter { market == null || it.market == market }.distinctBy { it.symbol }, cap(cap))
+
+    /**
+     * Take [cap] markets in turn from each market class (crypto, forex, metals, ...), keeping the
+     * declared order inside each class. A plain take(cap) let the biggest class crowd the others
+     * out: with 20+ crypto pairs first in the list, a 40-market London scan never reached gold.
+     */
+    fun fairTake(instruments: List<Instrument>, cap: Int): List<Instrument> {
+        if (instruments.size <= cap) return instruments
+        val queues = instruments.groupBy { it.market }.values.map { ArrayDeque(it) }
+        val picked = HashSet<String>()
+        while (picked.size < cap && queues.any { it.isNotEmpty() }) {
+            for (q in queues) {
+                if (picked.size >= cap) break
+                q.removeFirstOrNull()?.let { picked += it.symbol }
+            }
+        }
+        return instruments.filter { it.symbol in picked }   // back in declared order
+    }
 
     /**
      * S5 — does this market class actually trade during [session]? Forex and metals only trade in
@@ -327,13 +345,13 @@ object ScanEngine {
      * it says so plainly instead of pretending the session has fresh liquidity.)
      */
     fun tradesIn(market: MarketClass, session: Session): Boolean = when (market) {
-        MarketClass.FOREX, MarketClass.METALS -> session == Session.LONDON || session == Session.NY
+        MarketClass.FOREX, MarketClass.METALS, MarketClass.INDICES -> session == Session.LONDON || session == Session.NY
         MarketClass.CRYPTO_SPOT, MarketClass.CRYPTO_FUT, MarketClass.SYNTHETICS -> true
     }
 
     /** S5 — only the markets that are actually open in [session], capped by [cap]. */
     fun sessionScope(instruments: List<Instrument>, session: Session, cap: Int = MARKET_CAP): List<Instrument> =
-        instruments.filter { tradesIn(it.market, session) }.distinctBy { it.symbol }.take(cap(cap))
+        fairTake(instruments.filter { tradesIn(it.market, session) }.distinctBy { it.symbol }, cap(cap))
 
     /**
      * S5 — the watchlist: only the symbols the user actually follows ([symbols] comes from the

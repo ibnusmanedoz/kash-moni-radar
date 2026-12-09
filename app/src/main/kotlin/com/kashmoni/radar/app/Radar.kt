@@ -17,7 +17,10 @@ import com.kashmoni.radar.data.store.SettingsStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import com.kashmoni.radar.core.market.Instruments
 import java.io.File
 import java.util.Calendar
 
@@ -60,6 +63,34 @@ object Radar {
     @Volatile var lastTelegramError: String? = null
         private set
 
+    /** Bumps when Deriv's live-symbol list arrives, so market lists can re-filter. */
+    private val _listing = MutableStateFlow(0)
+    val listing: StateFlow<Int> = _listing
+
+    /**
+     * Hide Deriv markets Deriv doesn't serve: last known list first (works offline), then a fresh
+     * one from Deriv. If both fail, every market is shown, exactly as before.
+     */
+    private fun refreshDerivListing(app: Context) {
+        val cache = File(app.filesDir, "deriv_symbols.txt")
+        try {
+            if (cache.exists()) {
+                Instruments.setDerivActive(cache.readLines().map { it.trim() }.filter { it.isNotEmpty() }.toSet())
+                _listing.value++
+            }
+        } catch (_: Exception) { }
+        io.launch {
+            try {
+                val live = market.derivActiveSymbols()
+                if (live.size >= 10) {                       // a sane list, not an error page
+                    Instruments.setDerivActive(live)
+                    cache.writeText(live.sorted().joinToString("\n"))
+                    _listing.value++
+                }
+            } catch (_: Exception) { }
+        }
+    }
+
     @Synchronized
     fun init(context: Context) {
         if (::engine.isInitialized) return
@@ -76,6 +107,7 @@ object Radar {
             market, alerts, log, settings, news,
             onBtcFlip = { event -> onBtcFlip(app, event) },
         ) { rule, event -> onFire(app, rule, event) }
+        refreshDerivListing(app)
     }
 
     private fun quietNow(): Boolean = settings.value.isQuiet(Calendar.getInstance().get(Calendar.HOUR_OF_DAY))

@@ -24,6 +24,7 @@ object Backtester {
         MarketClass.FOREX -> 0.012          // ~1–1.5 pip spread on majors
         MarketClass.METALS -> 0.035         // gold ~30–40 cents spread
         MarketClass.SYNTHETICS -> 0.03
+        MarketClass.INDICES -> 0.02         // ~1-3 pt spread on US30/US100/GER40
     }
 
     data class Trade(val entryBar: Int, val exitBar: Int, val r: Double)

@@ -101,7 +101,7 @@ object Strategies {
         StrategyDef(
             id = "london-breakout", name = "London Open Breakout",
             summary = "During London, a 5m close beyond the last hour's range.",
-            markets = setOf(MarketClass.FOREX, MarketClass.METALS, MarketClass.SYNTHETICS, MarketClass.CRYPTO_FUT),
+            markets = setOf(MarketClass.FOREX, MarketClass.METALS, MarketClass.SYNTHETICS, MarketClass.CRYPTO_FUT, MarketClass.INDICES),
             entryTf = listOf(Timeframe.M5), trendTf = Timeframe.H1,
             likes = setOf("normal", "wild", "london"), avoids = setOf("quiet", "asian", "late"),
             long = listOf(Condition.SessionIs(listOf(Session.LONDON)), Condition.RangeBreak(12, Cross.ABOVE)),
@@ -174,7 +174,7 @@ object Strategies {
         StrategyDef(
             id = "vwap-reclaim", name = "VWAP Reclaim",
             summary = "With the trend, price crosses back over the session VWAP.",
-            markets = setOf(MarketClass.CRYPTO_FUT, MarketClass.FOREX, MarketClass.METALS),
+            markets = setOf(MarketClass.CRYPTO_FUT, MarketClass.FOREX, MarketClass.METALS, MarketClass.INDICES),
             entryTf = listOf(Timeframe.M5), trendTf = Timeframe.H1,
             likes = TREND + setOf("normal", "london", "ny"), avoids = setOf("quiet", "late", "ranging"),
             long = listOf(ema20over50(Compare.GREATER), Condition.VwapCross(Cross.ABOVE)),
@@ -183,7 +183,7 @@ object Strategies {
         StrategyDef(
             id = "news-straddle", name = "News Straddle",
             summary = "In the 30 minutes after high-impact news for the pair's currencies, trade the break of the last hour's range.",
-            markets = setOf(MarketClass.FOREX, MarketClass.METALS, MarketClass.CRYPTO_FUT, MarketClass.CRYPTO_SPOT),
+            markets = setOf(MarketClass.FOREX, MarketClass.METALS, MarketClass.CRYPTO_FUT, MarketClass.CRYPTO_SPOT, MarketClass.INDICES),
             entryTf = listOf(Timeframe.M5, Timeframe.M1), trendTf = Timeframe.M15,
             likes = setOf("wild", "london", "ny"), avoids = setOf("quiet"),
             long = listOf(Condition.NewsNear(0, 30), Condition.RangeBreak(12, Cross.ABOVE)),
