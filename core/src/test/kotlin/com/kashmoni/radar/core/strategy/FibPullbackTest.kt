@@ -51,7 +51,9 @@ class FibPullbackTest {
         val sig = cond.signal(s)
         assertEquals(listOf(29), sig.indices.filter { sig[it] })
         val (stops, targets) = cond.exits(s)
-        assertTrue(stops[29] < 98.0 && stops[29] > 97.5)               // just beyond the leg's start
+        assertTrue(stops[29] < 102.8 && stops[29] > 102.3)             // just below the entry candle's low (102.8)
+        val legStops = Condition.FibPullback(Side.BULLISH, stopAtCandle = false).exits(s).first
+        assertTrue(legStops[29] < 98.0 && legStops[29] > 97.5)         // the old mode: beyond the leg's start
         assertEquals(110.5, targets[29], 1e-9)                           // the leg's end
     }
 
@@ -66,7 +68,7 @@ class FibPullbackTest {
         val stop = Condition.FibPullback(Side.BULLISH).exits(s).first[29]
         val expectedR = (110.5 - 104.5) / (104.5 - stop)
         assertEquals(expectedR, t.r, 1e-9)
-        assertTrue("entered near the 0.5 level, so roughly 1:1", t.r > 0.8 && t.r < 1.0)
+        assertTrue("a tight stop under the entry candle makes it about 3:1 here", t.r > 2.5 && t.r < 4.0)
 
         val levels = Levels.fromStrategy(st, buy = true, series = s, market = MarketClass.FOREX, index = 29)
         assertNotNull(levels)

@@ -241,7 +241,7 @@ object Strategies {
             long = listOf(Condition.FibPullback(Side.BULLISH)),
             short = listOf(Condition.FibPullback(Side.BEARISH)),
             maxBars = 48,
-            exitText = "stop just beyond the leg's start, target the leg's end (about 1:1 from the 0.5 level up to 3.7:1 from 0.786), time-out after 48 bars",
+            exitText = "tight stop just beyond the entry candle (the whole pattern for a star), target the leg's end, time-out after 48 bars",
         ),
     )
 
