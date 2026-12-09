@@ -397,7 +397,8 @@ private fun TookDialog(event: FireEvent, onDismiss: () -> Unit, onSave: (TookAns
     val fill = fillText.replace(',', '.').toDoubleOrNull()
     val exit = exitText.replace(',', '.').toDoubleOrNull()
     val liveAtr = candles?.let { s -> Levels.atrAt(s, s.size - 1) }
-    val mine = if (levels != null && fill != null) Levels.atYourFill(levels, fill, liveAtr, reanchor) else levels
+    val fillIssue = if (levels != null && fill != null) Levels.fillProblem(levels, fill, reanchor) else null
+    val mine = if (levels != null && fill != null && fillIssue == null) Levels.atYourFill(levels, fill, liveAtr, reanchor) else levels
     val fromPrices = if (mine != null && exit != null) Journal.rFor(mine.entry, exit, mine.stop) else null
     val result = if (fromPrices != null) fromPrices else if (open) null else picked
 
@@ -462,8 +463,9 @@ private fun TookDialog(event: FireEvent, onDismiss: () -> Unit, onSave: (TookAns
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
+                    fillIssue?.let { Text(it, fontSize = 12.sp, color = DangerRed) }
                     val shown = mine
-                    if (shown != null && fill != null) {
+                    if (shown != null && fill != null && fillIssue == null) {
                         Text(
                             "From your fill: risk ${Points.distance(inst, shown.risk, shown.entry)} " +
                                 "(${"%.2f".format(shown.riskPctOfPrice)}% of price) · R:R ${"%.2f".format(shown.rr)}" +
@@ -502,7 +504,7 @@ private fun TookDialog(event: FireEvent, onDismiss: () -> Unit, onSave: (TookAns
                         color = TextMid,
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        OutlinedButton(onClick = { load(true) }, enabled = !loading) {
+                        OutlinedButton(onClick = { load(true) }, enabled = !loading && fillIssue == null) {
                             Text(if (loading) "Loading…" else "Settle it from the candles")
                         }
                         if (candles == null) {
@@ -593,6 +595,7 @@ private fun TookDialog(event: FireEvent, onDismiss: () -> Unit, onSave: (TookAns
                         ),
                     )
                 },
+                enabled = fillIssue == null,
             ) { Text("Save as taken") }
         },
         dismissButton = {

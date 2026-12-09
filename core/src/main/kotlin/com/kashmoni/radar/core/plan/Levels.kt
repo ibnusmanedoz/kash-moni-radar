@@ -184,6 +184,36 @@ object Levels {
         if (reanchor && atrAtFill != null && atrAtFill > 0.0) levels.reanchored(fill, atrAtFill)
         else levels.atYourFill(fill)
 
+    /**
+     * Why [fill] can't be used as your entry, or null when it can. A fill past the stop (long below it,
+     * short above it) used to be accepted, and then settling scored the "stop" as a +1R win and the
+     * typed-exit maths flipped the trade's direction. Both quietly flattered the journal. So the
+     * journal now refuses it and says why, and the same goes for an obvious typo (a fill wildly
+     * away from the signal price, usually a missing or extra digit or decimal point).
+     *
+     * [reanchor] = true moves the stop and target to the fill, so only the typo check applies.
+     */
+    fun fillProblem(levels: LevelSet, fill: Double, reanchor: Boolean = false): String? {
+        if (fill.isNaN() || fill.isInfinite() || fill <= 0.0) return "Enter a price above zero."
+        val ref = levels.signalEntry
+        if (ref > 0.0) {
+            val ratio = fill / ref
+            if (ratio > 1.25 || ratio < 0.8) {
+                return "That is %.0f%% away from the signal price - check for a typo (a missing or extra digit, or the decimal point)."
+                    .format(abs(ratio - 1.0) * 100.0)
+            }
+        }
+        if (reanchor) return null
+        val pastStop = if (levels.buy) fill <= levels.stop else fill >= levels.stop
+        if (pastStop) {
+            return "That fill is already past the stop, so this trade was stopped out the moment it opened. " +
+                "Check the price, or re-anchor the stop and target to your fill."
+        }
+        val pastTarget = if (levels.buy) fill >= levels.target else fill <= levels.target
+        if (pastTarget) return "That fill is already past the target, so there was nothing left to win from it. Check the price."
+        return null
+    }
+
     /** The bar whose open time is [timeSec] — the entry bar of an alert — or the last bar if it has scrolled off. */
     fun indexOfBar(series: CandleSeries, timeSec: Long): Int {
         val i = series.candles.indexOfFirst { it.timeSec >= timeSec }
@@ -201,6 +231,10 @@ object Levels {
      */
     fun settle(levels: LevelSet, series: CandleSeries, entryIndex: Int): SettleResult {
         val n = series.size
+        // An entry on the wrong side of its own stop is not a trade (see [fillProblem]): never
+        // replay it, or the "stop" would be scored as a win.
+        val wrongSide = if (levels.buy) levels.entry <= levels.stop else levels.entry >= levels.stop
+        if (levels.risk <= 0.0 || wrongSide) return SettleResult(SettleReason.OPEN, levels.entry, 0.0, 0, null)
         val i = entryIndex.coerceIn(0, maxOf(0, n - 1))
         if (n == 0 || i >= n - 1) {
             val price = series.candles.getOrNull(i)?.close ?: levels.entry

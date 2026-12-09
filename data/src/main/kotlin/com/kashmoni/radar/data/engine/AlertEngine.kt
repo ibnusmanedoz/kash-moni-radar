@@ -66,6 +66,8 @@ class AlertEngine(
 ) {
     private val lastFetch = HashMap<String, Long>()
     private val lastBarHandled = HashMap<String, Long>()
+    /** Strategy watches: what each one last announced, so a repeating watch only speaks on a change. */
+    private val watchShowing = HashMap<String, String>()
     private var lastBtcBar = 0L
     private val _status = MutableStateFlow(EngineStatus())
     val status: StateFlow<EngineStatus> = _status.asStateFlow()
@@ -233,7 +235,17 @@ class AlertEngine(
                 continue
             }
             val available = ScanEngine.availability(instrument, bag, strategies, watch.bars)
-            val hit = available.qualifies(watch) ?: continue
+            val hit = available.qualifies(watch)
+            if (hit == null) {
+                watchShowing.remove(k)          // gone: the next time it appears is news again
+                continue
+            }
+            // A repeating watch speaks when a set-up APPEARS, not on every candle while it lasts
+            // ("enough evidence" can stay true for weeks and would otherwise ring every bar).
+            val sig = "${hit.strategy.id}|${hit.direction}"
+            if (rule.fireCount == 0) watchShowing.remove(k)   // new or re-armed: tell what's there now
+            if (watchShowing[k] == sig) continue
+            watchShowing[k] = sig
             val bt = hit.backtest
             // M7 — levels from the strategy that just became available, on its own entry timeframe.
             val levels = bag[hit.strategy.entryTf.first().minutes]
