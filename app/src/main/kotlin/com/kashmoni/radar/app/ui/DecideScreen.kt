@@ -97,16 +97,17 @@ private suspend fun analyse(instrument: Instrument, progress: (String) -> Unit):
     if (legal.isEmpty()) return DecideState.Failed("No strategy applies to ${instrument.symbol}.")
 
     val problems = ArrayList<String>()
+    val bars = Radar.settings.value.backtestBars.coerceIn(500, 5000)
     val loaded = try {
-        progress("Loading ${instrument.symbol} candles…")
-        Radar.scanner.load(instrument, legal, ScanEngine.DEFAULT_BARS, problems, progress)
+        progress("Loading ${instrument.symbol} candles ($bars per timeframe)…")
+        Radar.scanner.load(instrument, legal, bars, problems, progress)
     } catch (e: Exception) {
         return DecideState.Failed(e.message ?: e.javaClass.simpleName)
     }
 
     progress("Backtesting ${legal.size} strategies on ${instrument.symbol}…")
     val candidates = withContext(Dispatchers.Default) {
-        ScanEngine.evaluate(instrument, loaded, legal, ScanEngine.DEFAULT_BARS)
+        ScanEngine.evaluate(instrument, loaded, legal, bars)
     }
 
     // Header: the market at 15m if we have it, otherwise the shortest entry timeframe we loaded.

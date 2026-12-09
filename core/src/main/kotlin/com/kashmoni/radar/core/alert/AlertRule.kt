@@ -57,6 +57,8 @@ data class AppSettings(
      * null = never set (an install from before the watchlist): seeded once from your alerts.
      */
     val watchlist: List<String>? = null,
+    /** v1.14 — how many candles Decide (and Scan, by default) backtests on. More = fewer "thin" verdicts. */
+    val backtestBars: Int = 2000,
 ) {
     val telegramOn: Boolean get() = telegramToken.isNotBlank() && telegramChatId.isNotBlank()
 
