@@ -186,4 +186,19 @@ class StrategyTest {
         }
         assertTrue("the sine wave must produce at least one bullish flip", crosses >= 1)
     }
+
+    @Test
+    fun stochZoneStrategyUsesTheTradersEightThreeThree() {
+        val st = Strategies.byId("htf-stoch-zone")!!
+        for (c in st.long + st.short) {
+            if (c is com.kashmoni.radar.core.alert.Condition.StochZoneTrade) {
+                assertEquals(8, c.k)
+                assertEquals(3, c.d)
+                assertEquals(3, c.slowing)
+                // the take-profit reads the same stochastic
+                val exit = c.exitWhen() as com.kashmoni.radar.core.alert.Condition.StochCompare
+                assertEquals(8, exit.k)
+            }
+        }
+    }
 }

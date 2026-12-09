@@ -245,12 +245,13 @@ object Strategies {
         ),
         StrategyDef(
             id = "htf-stoch-zone", name = "1h Trend + Stochastic Zone",
-            summary = "Trade with the 1h trend (EMA20 vs EMA50 on closed 1h candles). Enter on 15m or 5m when Stochastic %K crosses %D in the oversold zone (buys) or overbought zone (sells).",
+            summary = "Trade with the 1h trend (EMA20 vs EMA50 on closed 1h candles). Enter on 15m or 5m when Stochastic (8,3,3) %K crosses %D in the oversold zone (buys) or overbought zone (sells).",
             markets = setOf(MarketClass.FOREX, MarketClass.METALS, MarketClass.INDICES, MarketClass.CRYPTO_FUT, MarketClass.SYNTHETICS),
             entryTf = listOf(Timeframe.M15, Timeframe.M5), trendTf = Timeframe.H1,
             likes = TREND + HTF + setOf("normal", "london", "ny"), avoids = setOf("ranging"),
-            long = listOf(Condition.HtfTrend(up = true), Condition.StochZoneTrade(Side.BULLISH)),
-            short = listOf(Condition.HtfTrend(up = false), Condition.StochZoneTrade(Side.BEARISH)),
+            // the trader's own setting: Stochastic (8,3,3)
+            long = listOf(Condition.HtfTrend(up = true), Condition.StochZoneTrade(Side.BULLISH, k = 8, d = 3, slowing = 3)),
+            short = listOf(Condition.HtfTrend(up = false), Condition.StochZoneTrade(Side.BEARISH, k = 8, d = 3, slowing = 3)),
             maxBars = 48,
             exitText = "stop just beyond the candle that made the Stochastic cross; take profit when %K reaches the opposite zone (80 for buys, 20 for sells), closed at that candle's close; time-out after 48 bars",
         ),
