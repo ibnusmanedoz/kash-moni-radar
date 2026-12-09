@@ -200,6 +200,7 @@ fun AlertBuilderScreen(initial: AlertRule, onClose: () -> Unit) {
                         fireCount = if (changed && !rule.repeat) 0 else rule.fireCount,
                     )
                     Radar.alerts.upsert(toSave)
+                    Radar.addToWatchlist(toSave.symbol)
                     Radar.engine.reset()
                     if (toSave.enabled) RadarService.start(context)
                     onClose()

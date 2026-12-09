@@ -122,6 +122,7 @@ fun WatchCard(
             onClick = {
                 val rule = strategyWatchRule(symbol, strategy, level, cadence)
                 Radar.alerts.upsert(rule)
+                Radar.addToWatchlist(rule.symbol)
                 savedAt = formatClock(rule.createdAt)
                 onSaved(rule)
             },
@@ -162,6 +163,7 @@ fun WatchButton(
         enabled = !done,
         onClick = {
             Radar.alerts.upsert(strategyWatchRule(symbol, strategy, level, cadenceMin ?: strategy.entryTf.first().minutes))
+            Radar.addToWatchlist(symbol)
             done = true
         },
     ) { Text(if (done) "🔔 watching" else "🔔 $label") }

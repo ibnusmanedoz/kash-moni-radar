@@ -108,6 +108,42 @@ object Radar {
             onBtcFlip = { event -> onBtcFlip(app, event) },
         ) { rule, event -> onFire(app, rule, event) }
         refreshDerivListing(app)
+        seedWatchlist()
+    }
+
+    // ------------------------------------------------------------------ watchlist
+    /** First run of v1.12: start the watchlist from what you already follow (alerts + old scan list). */
+    private fun seedWatchlist() {
+        if (settings.value.watchlist != null) return
+        val seed = (settings.value.scanManualSymbols + alerts.rules.value.filter { it.enabled }.map { it.symbol })
+            .filter { Instruments.resolve(it) != null }
+            .distinct()
+        settings.update { it.copy(watchlist = seed) }
+    }
+
+    fun watchlist(): List<String> = settings.value.watchlist.orEmpty()
+
+    fun inWatchlist(symbol: String): Boolean = symbol in watchlist()
+
+    fun toggleWatchlist(symbol: String) {
+        settings.update { s ->
+            val now = s.watchlist.orEmpty()
+            s.copy(watchlist = if (symbol in now) now - symbol else now + symbol)
+        }
+    }
+
+    /** A market you set an alert on belongs on your watchlist. */
+    fun addToWatchlist(symbol: String) {
+        if (Instruments.resolve(symbol) == null || inWatchlist(symbol)) return
+        settings.update { s -> s.copy(watchlist = s.watchlist.orEmpty() + symbol) }
+    }
+
+    /** Watchlist symbols as instruments: catalogue order first, then custom Binance pairs you typed. */
+    fun watchlistInstruments(list: List<String> = watchlist()): List<com.kashmoni.radar.core.market.Instrument> {
+        val wanted = list.toSet()
+        val known = Instruments.listed().filter { it.symbol in wanted }
+        val custom = list.filter { s -> Instruments.all.none { it.symbol == s } }.mapNotNull { Instruments.resolve(it) }
+        return known + custom
     }
 
     private fun quietNow(): Boolean = settings.value.isQuiet(Calendar.getInstance().get(Calendar.HOUR_OF_DAY))

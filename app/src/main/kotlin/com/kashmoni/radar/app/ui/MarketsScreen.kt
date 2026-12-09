@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -33,6 +34,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -55,6 +57,7 @@ import com.kashmoni.radar.app.ui.theme.Hairline
 import com.kashmoni.radar.app.ui.theme.MonoNumber
 import com.kashmoni.radar.app.ui.theme.OkGreen
 import com.kashmoni.radar.app.ui.theme.Subtle
+import com.kashmoni.radar.app.ui.theme.RadarGold
 import com.kashmoni.radar.app.ui.theme.TextMid
 import com.kashmoni.radar.app.ui.theme.WarnAmber
 import com.kashmoni.radar.core.alert.Snapshot
@@ -109,8 +112,14 @@ fun MarketsScreen(onNewAlert: (symbol: String, timeframeMin: Int) -> Unit) {
 
     val q = query.trim()
     val listing by Radar.listing.collectAsState()
-    val list = remember(market, q, listing) {
-        val base = Instruments.listed().filter { market == null || it.market == market }
+    val appSettings by Radar.settings.settings.collectAsState()
+    val watch = appSettings.watchlist.orEmpty()
+    // v1.12: the list is YOUR watchlist; "All markets" (or typing a search) browses everything.
+    var browseAll by rememberSaveable { mutableStateOf(false) }
+    val showAll = browseAll || q.isNotEmpty()
+    val list = remember(market, q, listing, showAll, watch) {
+        val pool = if (showAll) Instruments.listed() else Radar.watchlistInstruments(watch)
+        val base = pool.filter { market == null || it.market == market }
         val filtered = if (q.isEmpty()) base else base.filter {
             it.symbol.contains(q, ignoreCase = true) || it.label.contains(q, ignoreCase = true)
         }
@@ -132,10 +141,29 @@ fun MarketsScreen(onNewAlert: (symbol: String, timeframeMin: Int) -> Unit) {
             IconButton(onClick = { reload++ }) { Icon(Icons.Filled.Refresh, contentDescription = "Refresh") }
         }
         Spacer(Modifier.height(6.dp))
+        ChoiceChips(listOf(false, true), browseAll, { if (it) "All markets" else "My watchlist (${watch.size})" }) { browseAll = it }
         ChoiceChips(listOf<MarketClass?>(null) + MarketClass.entries, market, { it?.label ?: "All" }) { market = it }
         ChoiceChips(Timeframe.entries, tf, { it.label }) { tf = it }
         Spacer(Modifier.height(4.dp))
 
+        if (!showAll && list.isEmpty()) {
+            Column(
+                Modifier.fillMaxWidth().padding(top = 32.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(
+                    if (watch.isEmpty()) "Your watchlist is empty" else "Nothing from your watchlist in this class",
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    "Pick the markets you trade. Only those show here, and only those get scanned.",
+                    fontSize = 13.sp,
+                    color = TextMid,
+                )
+                Button(onClick = { browseAll = true; market = null }) { Text("Add markets") }
+            }
+        }
         LazyColumn(verticalArrangement = Arrangement.spacedBy(0.dp), modifier = Modifier.fillMaxSize()) {
             items(list, key = { it.symbol }) { inst ->
                 // Show the last known quote instantly (even from a previous app session), refresh if stale.
@@ -151,7 +179,7 @@ fun MarketsScreen(onNewAlert: (symbol: String, timeframeMin: Int) -> Unit) {
                         if (fresh is Quote.Ready || quote !is Quote.Ready) quote = fresh
                     }
                 }
-                MarketRow(inst, quote) {
+                MarketRow(inst, quote, starred = inst.symbol in watch, onStar = { Radar.toggleWatchlist(inst.symbol) }) {
                     val qv = quote
                     if (qv is Quote.Ready) detail = inst to qv.snap
                 }
@@ -231,7 +259,7 @@ private fun TrendBars(colour: Color, adx: Double?, dashed: Boolean) {
 }
 
 @Composable
-private fun MarketRow(inst: Instrument, quote: Quote, onClick: () -> Unit) {
+private fun MarketRow(inst: Instrument, quote: Quote, starred: Boolean, onStar: () -> Unit, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -239,6 +267,10 @@ private fun MarketRow(inst: Instrument, quote: Quote, onClick: () -> Unit) {
             .padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        // ★ = on your watchlist. A text glyph, not an icon: the outline star isn't in the core icon set.
+        IconButton(onClick = onStar, modifier = Modifier.size(36.dp)) {
+            Text(if (starred) "★" else "☆", fontSize = 20.sp, color = if (starred) RadarGold else TextMid)
+        }
         Column(Modifier.weight(1f)) {
             Text(inst.symbol, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
             Text(

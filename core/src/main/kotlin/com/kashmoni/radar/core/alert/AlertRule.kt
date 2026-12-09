@@ -52,6 +52,11 @@ data class AppSettings(
     val marketCap: Int = com.kashmoni.radar.core.strategy.ScanEngine.MARKET_CAP,
     /** S5 — the symbols you picked for the Scan screen's manual list (app keys, e.g. XAUUSD). */
     val scanManualSymbols: List<String> = emptyList(),
+    /**
+     * v1.12.0 — the markets you chose. Markets shows only these, and Scan only sweeps these.
+     * null = never set (an install from before the watchlist): seeded once from your alerts.
+     */
+    val watchlist: List<String>? = null,
 ) {
     val telegramOn: Boolean get() = telegramToken.isNotBlank() && telegramChatId.isNotBlank()
 

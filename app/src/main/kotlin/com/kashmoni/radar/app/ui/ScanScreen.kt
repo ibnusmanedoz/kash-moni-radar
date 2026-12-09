@@ -66,10 +66,9 @@ private sealed interface ScanState {
  * one market class.
  */
 private enum class ScanKind(val label: String) {
-    MY_ALERTS("My alerts"),
-    SESSION("By session"),
-    MANUAL("Manual list"),
-    CLASS("Market class"),
+    MY_ALERTS("My watchlist"),
+    SESSION("Watchlist · by session"),
+    CLASS("Watchlist · by class"),
 }
 
 /** The market-class chips, shown only when [ScanKind.CLASS] is selected. [market] = null is all. */
@@ -108,20 +107,18 @@ fun ScanScreen(onBack: () -> Unit) {
     val job = rememberCoroutineScope()
 
     val settings by Radar.settings.settings.collectAsState()
-    val rules by Radar.alerts.rules.collectAsState()
     val nowSec = System.currentTimeMillis() / 1000
 
     val strategy: StrategyDef? = Strategies.byId(strategyId)
-    // The watchlist is what the app already knows you follow: the markets with an enabled alert.
-    val followed = remember(rules) { rules.filter { it.enabled }.map { it.symbol }.distinct() }
-    val manual = settings.scanManualSymbols
+    // v1.12: every sweep runs over YOUR watchlist (star markets in Markets, or edit it here).
+    val watch = settings.watchlist.orEmpty()
     val cap = ScanEngine.cap(settings.marketCap)
-    val markets = remember(kind, scope, session, followed, manual, cap) {
+    val markets = remember(kind, scope, session, watch, cap) {
+        val mine = Radar.watchlistInstruments(watch)
         when (kind) {
-            ScanKind.MY_ALERTS -> ScanEngine.watchlistScope(Instruments.listed(), followed, cap)
-            ScanKind.SESSION -> ScanEngine.sessionScope(Instruments.listed(), session, cap)
-            ScanKind.MANUAL -> ScanEngine.manualScope(Instruments.listed(), manual, cap)
-            ScanKind.CLASS -> ScanEngine.scope(Instruments.listed(), scope.market, cap)
+            ScanKind.MY_ALERTS -> mine.take(cap)
+            ScanKind.SESSION -> ScanEngine.sessionScope(mine, session, cap)
+            ScanKind.CLASS -> ScanEngine.scope(mine, scope.market, cap)
         }
     }
     val running = state is ScanState.Running
@@ -150,13 +147,8 @@ fun ScanScreen(onBack: () -> Unit) {
             ChoiceChips(ScanKind.entries, kind, { it.label }) { kind = it; state = ScanState.Idle }
             when (kind) {
                 ScanKind.MY_ALERTS -> Hint(
-                    if (followed.isEmpty()) {
-                        "Nothing to scan yet: the watchlist is the markets your enabled alerts watch, so create an alert " +
-                            "or choose another scope."
-                    } else {
-                        "Your enabled alerts watch: " + followed.take(12).joinToString(", ") +
-                            (if (followed.size > 12) " …" else "") + "."
-                    },
+                    if (watch.isEmpty()) "Your watchlist is empty. Add markets below, or star them in Markets."
+                    else "Your watchlist: " + watch.take(12).joinToString(", ") + (if (watch.size > 12) " …" else "") + ".",
                 )
                 ScanKind.SESSION -> {
                     ChoiceChips(Session.entries, session, { it.label }) { session = it; state = ScanState.Idle }
@@ -166,22 +158,13 @@ fun ScanScreen(onBack: () -> Unit) {
                             "are not offered because no strategy here is built for them.",
                     )
                 }
-                ScanKind.MANUAL -> {
-                    OutlinedButton(onClick = { pickingList = true }, modifier = Modifier.fillMaxWidth()) {
-                        Text(
-                            if (manual.isEmpty()) "Pick markets"
-                            else "Edit list (${manual.size} market" + (if (manual.size == 1) "" else "s") + ")",
-                        )
-                    }
-                    Hint(
-                        "Your own list, kept in Settings and reused next time. The sweep always runs in market order, " +
-                            "whatever order you picked, so two runs compare fairly.",
-                    )
-                }
                 ScanKind.CLASS -> {
                     ChoiceChips(ScanScope.entries, scope, { it.label }) { scope = it; state = ScanState.Idle }
                     Hint("One market class at a time.")
                 }
+            }
+            OutlinedButton(onClick = { pickingList = true }, modifier = Modifier.fillMaxWidth()) {
+                Text(if (watch.isEmpty()) "Add markets to my watchlist" else "Edit my watchlist (${watch.size})")
             }
             Hint(
                 "${markets.size} market" + (if (markets.size == 1) "" else "s") + " in this sweep · up to " + cap +
@@ -254,8 +237,8 @@ fun ScanScreen(onBack: () -> Unit) {
 
     if (pickingList) {
         ManualListDialog(
-            selected = manual,
-            onSave = { picked -> Radar.settings.update { it.copy(scanManualSymbols = picked) } },
+            selected = watch,
+            onSave = { picked -> Radar.settings.update { it.copy(watchlist = picked) } },
             onDismiss = { pickingList = false },
         )
     }
@@ -382,9 +365,8 @@ private fun StrategyPicker(current: String, onPick: (String) -> Unit, onDismiss:
 
 
 /**
- * S5 — the manual sweep list. Kept in Settings, so it survives a restart and the next scan starts
- * where you left off. The list is a preference, not a hidden default: nothing here scans anything
- * you did not tick yourself.
+ * v1.12 — edit the watchlist (the same list Markets stars). Kept in Settings; nothing here scans
+ * anything you did not tick yourself.
  */
 @Composable
 private fun ManualListDialog(selected: List<String>, onSave: (List<String>) -> Unit, onDismiss: () -> Unit) {
@@ -392,7 +374,7 @@ private fun ManualListDialog(selected: List<String>, onSave: (List<String>) -> U
     val grouped = remember { Instruments.listed().groupBy { it.market } }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Markets to scan (${picked.size})") },
+        title = { Text("My watchlist (${picked.size})") },
         text = {
             Column(Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState())) {
                 MarketClass.entries.forEach { cls ->
