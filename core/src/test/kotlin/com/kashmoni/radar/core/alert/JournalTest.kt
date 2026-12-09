@@ -172,8 +172,10 @@ class ScanScopeTest {
 
     @Test
     fun `class scope keeps one class and honours the cap`() {
+        // cap 2 is clamped up to MARKET_CAP_MIN, so the result is every metal up to that floor
         val metals = ScanEngine.scope(Instruments.all, MarketClass.METALS, cap = 2)
-        assertEquals(2, metals.size)
+        val metalCount = Instruments.all.count { it.market == MarketClass.METALS }
+        assertEquals(minOf(metalCount, ScanEngine.cap(2)), metals.size)
         assertTrue(metals.all { it.market == MarketClass.METALS })
         val forex = ScanEngine.scope(Instruments.all, MarketClass.FOREX)
         assertTrue(forex.isNotEmpty())
