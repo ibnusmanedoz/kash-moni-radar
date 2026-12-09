@@ -80,6 +80,7 @@ private enum class ScanScope(val label: String, val market: MarketClass?) {
     CRYPTO("Crypto spot", MarketClass.CRYPTO_SPOT),
     PERPS("Crypto perps", MarketClass.CRYPTO_FUT),
     SYNTH("Synthetics", MarketClass.SYNTHETICS),
+    INDICES("Indices", MarketClass.INDICES),
 }
 
 private val barChoices = listOf(500, 1000, 2000)
@@ -117,10 +118,10 @@ fun ScanScreen(onBack: () -> Unit) {
     val cap = ScanEngine.cap(settings.marketCap)
     val markets = remember(kind, scope, session, followed, manual, cap) {
         when (kind) {
-            ScanKind.MY_ALERTS -> ScanEngine.watchlistScope(Instruments.all, followed, cap)
-            ScanKind.SESSION -> ScanEngine.sessionScope(Instruments.all, session, cap)
-            ScanKind.MANUAL -> ScanEngine.manualScope(Instruments.all, manual, cap)
-            ScanKind.CLASS -> ScanEngine.scope(Instruments.all, scope.market, cap)
+            ScanKind.MY_ALERTS -> ScanEngine.watchlistScope(Instruments.listed(), followed, cap)
+            ScanKind.SESSION -> ScanEngine.sessionScope(Instruments.listed(), session, cap)
+            ScanKind.MANUAL -> ScanEngine.manualScope(Instruments.listed(), manual, cap)
+            ScanKind.CLASS -> ScanEngine.scope(Instruments.listed(), scope.market, cap)
         }
     }
     val running = state is ScanState.Running
@@ -388,7 +389,7 @@ private fun StrategyPicker(current: String, onPick: (String) -> Unit, onDismiss:
 @Composable
 private fun ManualListDialog(selected: List<String>, onSave: (List<String>) -> Unit, onDismiss: () -> Unit) {
     var picked by remember { mutableStateOf(selected.toSet()) }
-    val grouped = remember { Instruments.all.groupBy { it.market } }
+    val grouped = remember { Instruments.listed().groupBy { it.market } }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Markets to scan (${picked.size})") },

@@ -28,6 +28,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -107,8 +108,9 @@ fun MarketsScreen(onNewAlert: (symbol: String, timeframeMin: Int) -> Unit) {
     var detail by remember { mutableStateOf<Pair<Instrument, Snapshot>?>(null) }
 
     val q = query.trim()
-    val list = remember(market, q) {
-        val base = Instruments.all.filter { market == null || it.market == market }
+    val listing by Radar.listing.collectAsState()
+    val list = remember(market, q, listing) {
+        val base = Instruments.listed().filter { market == null || it.market == market }
         val filtered = if (q.isEmpty()) base else base.filter {
             it.symbol.contains(q, ignoreCase = true) || it.label.contains(q, ignoreCase = true)
         }

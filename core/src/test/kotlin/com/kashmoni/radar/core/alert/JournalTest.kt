@@ -231,3 +231,50 @@ class ScanScopeTest {
         assertNotNull(a.firstOrNull())
     }
 }
+
+/** v1.11.0 — the bigger catalogue: every class still gets a fair share of a capped scan. */
+class MarketCatalogueTest {
+
+    @Test
+    fun `symbols are unique`() {
+        val dupes = Instruments.all.groupBy { it.symbol }.filter { it.value.size > 1 }.keys
+        assertTrue("duplicate symbols: $dupes", dupes.isEmpty())
+    }
+
+    @Test
+    fun `stock indices are listed, legal for strategies and count whole points`() {
+        val us30 = Instruments.resolve("US30")
+        assertNotNull(us30)
+        assertEquals(MarketClass.INDICES, us30!!.market)
+        assertEquals("OTC_DJI", us30.feedSymbol)
+        assertTrue(ScanEngine.legalFor(us30).isNotEmpty())
+        assertEquals("40 pts", com.kashmoni.radar.core.market.Points.distance(us30, 40.0, 42000.0))
+        assertTrue(ScanEngine.tradesIn(MarketClass.INDICES, Session.NY))
+        assertTrue(ScanEngine.tradesIn(MarketClass.INDICES, Session.ASIAN).not())
+    }
+
+    @Test
+    fun `a capped scan reaches every market class`() {
+        val all = ScanEngine.scope(Instruments.all, null, cap = 20)
+        assertEquals(20, all.size)
+        for (cls in MarketClass.entries) assertTrue("missing $cls", all.any { it.market == cls })
+        val london = ScanEngine.sessionScope(Instruments.all, Session.LONDON, cap = 10)
+        assertTrue(london.any { it.market == MarketClass.METALS })
+        assertTrue(london.any { it.market == MarketClass.INDICES })
+    }
+
+    @Test
+    fun `deriv markets deriv does not serve are hidden, the rest stay`() {
+        try {
+            Instruments.setDerivActive(setOf("frxEURUSD", "R_100"))
+            val listed = Instruments.listed().map { it.symbol }.toSet()
+            assertTrue("EURUSD" in listed && "R_100" in listed)
+            assertTrue("BTCUSDT" in listed)          // Binance markets are never filtered
+            assertTrue("GBPUSD" !in listed && "US30" !in listed)
+            Instruments.setDerivActive(null)
+            assertEquals(Instruments.all.size, Instruments.listed().size)
+        } finally {
+            Instruments.setDerivActive(null)
+        }
+    }
+}

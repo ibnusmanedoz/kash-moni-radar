@@ -242,6 +242,26 @@ class MarketData(
     /** One shared connection to Deriv's public market-data WebSocket (the old v3 addresses now return HTTP 520). */
     private val derivSocket = DerivSocket(client, DERIV_PUBLIC_WS)
 
+    /**
+     * Every symbol Deriv serves right now (its `active_symbols` list). The app hides Deriv markets
+     * that aren't on it, so a code Deriv doesn't (or no longer) serves never shows an empty chart.
+     * Reads both the new API's `underlying_symbol` and the legacy `symbol` field.
+     */
+    suspend fun derivActiveSymbols(): Set<String> {
+        val msg = derivSocket.request { reqId ->
+            buildJsonObject {
+                put("active_symbols", "brief")
+                put("req_id", reqId)
+            }.toString()
+        }
+        val err = msg["error"] as? JsonObject
+        if (err != null) throw FeedException("Deriv says: ${err["message"]?.jsonPrimitive?.content ?: "unknown error"}")
+        return msg["active_symbols"]?.jsonArray.orEmpty().mapNotNull { el ->
+            val o = el as? JsonObject ?: return@mapNotNull null
+            (o["underlying_symbol"] ?: o["symbol"])?.jsonPrimitive?.content
+        }.toSet()
+    }
+
     private suspend fun deriv(symbol: String, tf: Int, limit: Int): List<Candle> {
         val msg = derivSocket.request { reqId ->
             buildJsonObject {

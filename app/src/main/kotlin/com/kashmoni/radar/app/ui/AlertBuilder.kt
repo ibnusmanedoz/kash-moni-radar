@@ -549,7 +549,7 @@ private fun ConfirmTimeframeDialog(current: Int, onPick: (Int) -> Unit, onDismis
 fun SymbolPicker(current: String, onPick: (String) -> Unit, onDismiss: () -> Unit) {
     var q by remember { mutableStateOf("") }
     val query = q.trim()
-    val matches = Instruments.all.filter {
+    val matches = Instruments.listed().filter {
         query.isEmpty() || it.symbol.contains(query, true) || it.label.contains(query, true)
     }
     val custom = Instruments.resolve(query)?.takeIf { c -> matches.none { it.symbol == c.symbol } }

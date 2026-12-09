@@ -1,5 +1,6 @@
 package com.kashmoni.radar.core.plan
 
+import com.kashmoni.radar.core.market.Instruments
 import com.kashmoni.radar.core.market.MarketClass
 import com.kashmoni.radar.core.model.CandleSeries
 import kotlin.math.abs
@@ -91,6 +92,17 @@ object TradePlan {
                 unitName = "oz"
                 lotSize = if (i.symbol.startsWith("XAG")) 5_000.0 else 100.0
                 lossPerUnitUsd = dist
+            }
+            MarketClass.INDICES -> {
+                // CFD on an index: 1 lot = 1 x the index per point on most MT5 brokers (Deriv included).
+                unitName = "contracts"
+                lotSize = 1.0
+                val ccy = Instruments.resolve(i.symbol)?.quoteCcy ?: "USD"
+                lossPerUnitUsd = if (ccy == "USD") dist else if (i.quoteToUsd != null) dist * i.quoteToUsd else {
+                    notes += "This index is quoted in $ccy; size assumes 1 $ccy = 1 USD, so treat it as approximate."
+                    dist
+                }
+                notes += "Index CFDs: check your broker's contract size and minimum lot for ${i.symbol}."
             }
             MarketClass.SYNTHETICS -> {
                 unitName = "units"
