@@ -34,8 +34,8 @@ class StrategyTest {
 
     @Test
     fun catalog_hasTheFourteenSpecStrategies() {
-        assertEquals(17, Strategies.all.size)            // 14 from the SPEC + 3 higher-timeframe (v1.14)
-        assertEquals(17, Strategies.all.map { it.id }.toSet().size)
+        assertEquals(18, Strategies.all.size)            // 14 SPEC + 3 higher-timeframe (v1.14) + Fib pullback (v1.15)
+        assertEquals(18, Strategies.all.map { it.id }.toSet().size)
         for (s in Strategies.all.filter { it.available }) {
             assertTrue("${s.id} long rules", s.long.isNotEmpty())
             assertTrue("${s.id} short rules", s.short.isNotEmpty())

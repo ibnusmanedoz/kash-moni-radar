@@ -227,8 +227,12 @@ private fun StrategyDetail(s: StrategyDef, onBack: () -> Unit, onSetAlert: (Aler
                     Hint("Shorts are never offered on crypto spot (no borrowing).")
                 }
                 SectionCard(title = "Exits") {
-                    KV("Stop", "${fmtOrDash(s.stopAtr, 1)} × ATR(14) from entry")
-                    KV("Target", "${fmtOrDash(s.targetR, 1)} × risk (R)")
+                    if (s.exitText != null) {
+                        KV("Exits", s.exitText!!)
+                    } else {
+                        KV("Stop", "${fmtOrDash(s.stopAtr, 1)} × ATR(14) from entry")
+                        KV("Target", "${fmtOrDash(s.targetR, 1)} × risk (R)")
+                    }
                     KV("Time-out", "${s.maxBars} bars on ${s.entryTf.first().label}")
                     KV("After an alert", "muted for one ${s.trendTf.label} candle")
                 }

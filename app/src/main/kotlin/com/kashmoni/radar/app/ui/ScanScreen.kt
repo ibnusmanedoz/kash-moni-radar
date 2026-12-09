@@ -139,8 +139,7 @@ fun ScanScreen(onBack: () -> Unit, initialStrategyId: String? = null) {
             strategy?.let { s ->
                 Hint(
                     s.summary + " Entries on " + s.entryTf.first().label + " only, with the exit this strategy is defined " +
-                        "with: stop " + "%.1f".format(s.stopAtr) + "× ATR(14), target " + "%.1f".format(s.targetR) +
-                        "R, time-out after " + s.maxBars + " bars.",
+                        "with: " + s.exitSummary + ".",
                 )
             }
             Text("Which markets", fontSize = 12.sp, color = TextMid)

@@ -40,7 +40,13 @@ data class StrategyDef(
     /** False when the rules need data the app doesn't have. */
     val available: Boolean = true,
     val note: String? = null,
+    /** Set when exits come from chart structure, not ATR multiples: shown instead of "stop N×ATR". */
+    val exitText: String? = null,
 ) {
+    /** One line describing the exits, as every screen should show them. */
+    val exitSummary: String
+        get() = exitText ?: "stop ${"%.1f".format(stopAtr)}× ATR(14), target ${"%.1f".format(targetR)}R, time-out after $maxBars bars"
+
     fun conditions(direction: Direction): List<Condition> = if (direction == Direction.LONG) long else short
 
     /** Tags that make sense for this direction: a long never "likes" trending_down. */
@@ -226,6 +232,16 @@ object Strategies {
             long = listOf(Condition.PriceMaCompare(200, Compare.GREATER, MaKind.SMA), Condition.RsiCompare(10.0, Compare.LESS, period = 2)),
             short = listOf(Condition.PriceMaCompare(200, Compare.LESS, MaKind.SMA), Condition.RsiCompare(90.0, Compare.GREATER, period = 2)),
             stopAtr = 2.0, targetR = 1.0, maxBars = 7,
+        ),
+        StrategyDef(
+            id = "fib-impulse-pullback", name = "1h Impulse + Fib Pullback",
+            summary = "Your strategy: a 1h impulsive leg that breaks structure (BOS/CHoCH), a pullback past its 0.5 level but not beyond 0.786, then a reversal candle (engulfing, pin bar or star) to enter.",
+            markets = ALL_MARKETS, entryTf = listOf(Timeframe.H1), trendTf = Timeframe.H4,
+            likes = TREND + HTF + setOf("normal", "london", "ny"), avoids = setOf("ranging"),
+            long = listOf(Condition.FibPullback(Side.BULLISH)),
+            short = listOf(Condition.FibPullback(Side.BEARISH)),
+            maxBars = 48,
+            exitText = "stop just beyond the leg's start, target the leg's end (about 1:1 from the 0.5 level up to 3.7:1 from 0.786), time-out after 48 bars",
         ),
     )
 
