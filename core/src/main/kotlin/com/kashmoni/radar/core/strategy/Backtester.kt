@@ -1,6 +1,7 @@
 package com.kashmoni.radar.core.strategy
 
 import com.kashmoni.radar.core.alert.Condition
+import com.kashmoni.radar.core.alert.StructureExits
 import com.kashmoni.radar.core.indicators.Atr
 import com.kashmoni.radar.core.indicators.Series
 import com.kashmoni.radar.core.market.MarketClass
@@ -70,15 +71,28 @@ object Backtester {
         if (n < 3 || conditions.isEmpty()) return emptyList()
         val signal = entries(s, conditions)
         val atr = Atr.compute(s.highs, s.lows, s.closes)
+        // A structure strategy (e.g. the Fib pullback) brings its own stop and target per bar.
+        val structure = conditions.firstNotNullOfOrNull { it as? StructureExits }?.exits(s)
         val out = ArrayList<Trade>()
         var i = 0
         while (i < n - 1) {
             if (!signal[i] || !Series.defined(atr[i]) || atr[i] <= 0.0) { i++; continue }
             val entry = s.closes[i]
-            val risk = stopAtr * atr[i]
             val long = direction == Direction.LONG
-            val stop = if (long) entry - risk else entry + risk
-            val target = if (long) entry + targetR * risk else entry - targetR * risk
+            val stop: Double
+            val target: Double
+            if (structure != null) {
+                stop = structure.first[i]
+                target = structure.second[i]
+                val sane = stop.isFinite() && target.isFinite() &&
+                    (if (long) stop < entry && target > entry else stop > entry && target < entry)
+                if (!sane) { i++; continue }
+            } else {
+                stop = if (long) entry - stopAtr * atr[i] else entry + stopAtr * atr[i]
+                target = if (long) entry + targetR * stopAtr * atr[i] else entry - targetR * stopAtr * atr[i]
+            }
+            val risk = kotlin.math.abs(entry - stop)
+            val rTarget = kotlin.math.abs(target - entry) / risk
             var exit = -1
             var r = 0.0
             val last = minOf(n - 1, i + maxBars)
@@ -86,7 +100,7 @@ object Backtester {
                 val hitStop = if (long) s.lows[j] <= stop else s.highs[j] >= stop
                 val hitTarget = if (long) s.highs[j] >= target else s.lows[j] <= target
                 if (hitStop) { exit = j; r = -1.0; break }
-                if (hitTarget) { exit = j; r = targetR; break }
+                if (hitTarget) { exit = j; r = rTarget; break }
             }
             if (exit < 0) {
                 if (last == n - 1 && last - i < maxBars) break   // still open at the end of the data: don't count it

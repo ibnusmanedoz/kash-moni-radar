@@ -488,6 +488,7 @@ private val conditionTemplates: List<Pair<String, Condition?>> = listOf(
     "SESSION / STRUCTURE" to null,
     "Only during a session (London, NY…)" to Condition.SessionIs(),
     "Retrace into a fair-value gap (ICT)" to Condition.FvgRetrace(Side.BULLISH),
+    "Impulse leg + Fib pullback (0.5-0.786) + reversal candle" to Condition.FibPullback(Side.BULLISH),
     "PATTERNS, TREND & NEWS" to null,
     "Candle pattern (engulfing, pin bar, star…)" to Condition.CandlePattern(Side.BULLISH, Patterns.Kind.ANY),
     "Supertrend flips up / down" to Condition.SupertrendFlip(Side.BULLISH),
@@ -835,6 +836,18 @@ private fun ConditionFields(c: Condition, onChange: (Condition) -> Unit) {
                 IntField("Look back (bars)", c.lookback, { onChange(c.copy(lookback = it)) }, Modifier.weight(1f), min = 3)
                 NumberField("Min gap × ATR", c.minAtr, { onChange(c.copy(minAtr = it)) }, Modifier.weight(1f))
             }
+        }
+        is Condition.FibPullback -> {
+            ChoiceChips(Side.entries, c.side, { it.label }) { onChange(c.copy(side = it)) }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                IntField("Swing size (bars)", c.pivot, { onChange(c.copy(pivot = it)) }, Modifier.weight(1f), min = 2)
+                NumberField("Min leg × ATR", c.minLegAtr, { onChange(c.copy(minLegAtr = it)) }, Modifier.weight(1f))
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                NumberField("From fib", c.shallow, { onChange(c.copy(shallow = it)) }, Modifier.weight(1f))
+                NumberField("To fib", c.deep, { onChange(c.copy(deep = it)) }, Modifier.weight(1f))
+            }
+            Hint("Fires on an engulfing, pin bar or star in the pullback zone of a leg that broke structure. Used in a strategy alert, the stop and target come from the leg.")
         }
         is Condition.CandlePattern -> {
             ChoiceChips(Side.entries, c.side, { it.label }) { onChange(c.copy(side = it)) }

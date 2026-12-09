@@ -41,6 +41,15 @@ enum class StochLine(val label: String) { K("%K"), D("%D") }
 enum class Side(val label: String) { BULLISH("bullish"), BEARISH("bearish") }
 
 /**
+ * A condition that also knows where its own trade's stop and target are (chart structure), so the
+ * backtest, the alert's levels and the journal all use those instead of ATR multiples.
+ * Both arrays are indexed like the series; NaN where the condition doesn't fire.
+ */
+interface StructureExits {
+    fun exits(s: CandleSeries): Pair<DoubleArray, DoubleArray>
+}
+
+/**
  * One test against a symbol's candles.
  *
  * [signal] computes the answer for EVERY bar in one pass (indicators are calculated once), which is
@@ -372,6 +381,124 @@ sealed class Condition {
             return out
         }
         override fun describe() = "Price retraces into a ${side.label} fair-value gap (last $lookback bars)"
+    }
+
+    /**
+     * v1.15 — the user's own 1h strategy: an impulsive leg that breaks structure (BOS/CHoCH), a
+     * pullback past its 0.5 level but not beyond 0.786, then a reversal candle (engulfing, pin bar or
+     * star) in that zone. Stop just beyond the leg's start, target the leg's end, so the reward:risk
+     * comes from the chart (about 1:1 at 0.5 up to about 3.7:1 at 0.786), not from ATR.
+     *
+     * Swings are [pivot]-bar pivots and only count once confirmed (no look-ahead). A leg must be at
+     * least [minLegAtr] × ATR(14) long and its end must break the previous swing (BOS). The leg stays
+     * live through minor bounces until price makes a new extreme (a new leg forms) or breaks the
+     * leg's start (it failed). One trade per leg.
+     */
+    @Serializable
+    @SerialName("fib_pullback")
+    data class FibPullback(
+        val side: Side = Side.BULLISH,
+        val pivot: Int = 3,
+        val minLegAtr: Double = 2.0,
+        val shallow: Double = 0.5,
+        val deep: Double = 0.786,
+    ) : Condition(), StructureExits {
+        override fun signal(s: CandleSeries): BooleanArray = scan(s).signal
+        override fun exits(s: CandleSeries): Pair<DoubleArray, DoubleArray> = scan(s).let { it.stop to it.target }
+        override fun describe() =
+            "${if (side == Side.BULLISH) "Bullish" else "Bearish"} impulse leg (breaks structure), pullback past " +
+                "${fmt(shallow)} up to ${fmt(deep)}, then a reversal candle · stop past the leg's start, target the leg's end"
+
+        private class Scan(val signal: BooleanArray, val stop: DoubleArray, val target: DoubleArray)
+
+        private fun scan(s: CandleSeries): Scan {
+            val n = s.size
+            val sig = BooleanArray(n)
+            val stop = DoubleArray(n) { Double.NaN }
+            val target = DoubleArray(n) { Double.NaN }
+            if (n < 2 * pivot + 20) return Scan(sig, stop, target)
+            val atr = Atr.compute(s.highs, s.lows, s.closes)
+            val bull = side == Side.BULLISH
+            // ext[] = the extreme the leg ENDS on (highs for a bullish leg), opp[] = where it starts.
+            val ext = if (bull) s.highs else s.lows
+            val opp = if (bull) s.lows else s.highs
+            fun beyond(a: Double, b: Double) = if (bull) a > b else a < b       // a is further in the leg's direction
+            // pivots of the leg's END side, confirmed `pivot` bars later
+            val pivots = ArrayList<Int>()
+            for (k in pivot until n - pivot) {
+                // strictly beyond the bars before it, never exceeded by the bars after it
+                var ok = true
+                for (j in k - pivot until k) if (!beyond(ext[k], ext[j])) { ok = false; break }
+                if (ok) for (j in k + 1..k + pivot) if (beyond(ext[j], ext[k])) { ok = false; break }
+                if (ok) pivots += k
+            }
+            var pi = 0                     // next pivot not yet confirmed
+            var lastPivot = -1             // last confirmed pivot index (any)
+            var legEndIdx = -1             // active leg
+            var legEnd = Double.NaN
+            var legStart = Double.NaN
+            var used = false
+            var deepest = Double.NaN       // furthest pullback since the leg's end
+            for (i in 0 until n) {
+                // confirm pivots whose window has closed by bar i
+                while (pi < pivots.size && pivots[pi] + pivot <= i) {
+                    val k = pivots[pi++]
+                    val prev = lastPivot
+                    lastPivot = k
+                    if (prev < 0) continue
+                    // BOS: this swing goes beyond the previous one
+                    if (!beyond(ext[k], ext[prev])) continue
+                    // leg start = the opposite extreme between the previous swing and this one
+                    var startIdx = prev + 1
+                    for (j in prev + 1..k) if (beyond(opp[startIdx], opp[j])) startIdx = j
+                    val start = opp[startIdx]
+                    val a = atr[k]
+                    if (!Series.defined(a) || a <= 0.0) continue
+                    if (kotlin.math.abs(ext[k] - start) < minLegAtr * a) continue
+                    var broken = false
+                    var d = Double.NaN
+                    for (j in k + 1 until i) {
+                        if (beyond(start, opp[j])) { broken = true; break }       // start already broken
+                        d = if (d.isNaN() || beyond(d, opp[j])) opp[j] else d
+                    }
+                    if (broken) continue
+                    legEndIdx = k; legEnd = ext[k]; legStart = start; used = false
+                    deepest = d
+                }
+                if (legEndIdx < 0 || i <= legEndIdx) continue
+                // invalidations: a new extreme (the leg extended) or the leg's start broken (it failed)
+                if (beyond(ext[i], legEnd) || beyond(legStart, opp[i])) {
+                    legEndIdx = -1
+                    continue
+                }
+                deepest = if (deepest.isNaN() || beyond(deepest, opp[i])) opp[i] else deepest
+                if (used) continue
+                val size = legEnd - legStart                         // signed: + for bull, − for bear
+                val lvlShallow = legEnd - shallow * size
+                val lvlDeep = legEnd - deep * size
+                // the pullback has reached past 0.5 but never beyond 0.786
+                if (!(!beyond(deepest, lvlShallow) && !beyond(lvlDeep, deepest))) continue
+                // the reversal candle sits in the zone and closes back inside it
+                val near = minOf(3, i + 1)
+                var touched = false
+                for (j in i - near + 1..i) if (!beyond(opp[j], lvlShallow)) touched = true
+                if (!touched || !beyond(s.closes[i], lvlDeep)) continue
+                val pat = if (bull) {
+                    Patterns.bullish(s, i, Patterns.Kind.ENGULFING) ?: Patterns.bullish(s, i, Patterns.Kind.PIN_BAR)
+                        ?: Patterns.bullish(s, i, Patterns.Kind.STAR)
+                } else {
+                    Patterns.bearish(s, i, Patterns.Kind.ENGULFING) ?: Patterns.bearish(s, i, Patterns.Kind.PIN_BAR)
+                        ?: Patterns.bearish(s, i, Patterns.Kind.STAR)
+                }
+                if (pat == null) continue
+                val buf = if (Series.defined(atr[i])) 0.1 * atr[i] else 0.0
+                sig[i] = true
+                stop[i] = if (bull) legStart - buf else legStart + buf
+                target[i] = legEnd
+                used = true
+            }
+            return Scan(sig, stop, target)
+        }
     }
 
     // -------------------------------------------------------------------------------- candles / volume / trend

@@ -7,6 +7,7 @@ import com.kashmoni.radar.core.market.MarketClass
 import com.kashmoni.radar.core.market.Points
 import com.kashmoni.radar.core.model.CandleSeries
 import com.kashmoni.radar.core.strategy.Backtester
+import com.kashmoni.radar.core.strategy.Direction
 import com.kashmoni.radar.core.strategy.StrategyDef
 import kotlinx.serialization.Serializable
 import kotlin.math.abs
@@ -158,6 +159,22 @@ object Levels {
         val atr = atrAt(series, index) ?: return null
         val entry = series.closes[index]
         if (entry <= 0.0) return null
+        // Structure strategies: the same per-bar stop/target the backtest used (no ATR multiples).
+        val structure = strategy.conditions(if (buy) Direction.LONG else Direction.SHORT)
+            .firstNotNullOfOrNull { it as? com.kashmoni.radar.core.alert.StructureExits }
+        if (structure != null) {
+            val (stops, targets) = structure.exits(series)
+            val stop = stops.getOrNull(index) ?: return null
+            val target = targets.getOrNull(index) ?: return null
+            val ok = stop.isFinite() && target.isFinite() && (if (buy) stop < entry && target > entry else stop > entry && target < entry)
+            if (!ok) return null
+            val r = abs(entry - stop)
+            return LevelSet(
+                buy = buy, signalEntry = entry, entry = entry, stop = stop, target = target, atr = atr,
+                stopAtr = r / atr, targetR = abs(target - entry) / r,
+                costPct = Backtester.costPct(market), maxBars = strategy.maxBars,
+            )
+        }
         val risk = strategy.stopAtr * atr
         if (risk <= 0.0) return null
         val sign = if (buy) 1.0 else -1.0

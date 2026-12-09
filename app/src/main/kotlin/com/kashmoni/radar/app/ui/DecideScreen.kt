@@ -208,7 +208,7 @@ fun DecideScreen(onSetAlert: (AlertRule) -> Unit, onPlan: (PlanSeed) -> Unit = {
                                     symbol = st.instrument.symbol,
                                     tfMin = c.strategy.entryTf.first().minutes,
                                     buy = c.direction == Direction.LONG,
-                                    targetR = c.strategy.targetR.takeIf { it > 0.0 },
+                                    targetR = c.strategy.targetR.takeIf { it > 0.0 && c.strategy.exitText == null },
                                 ),
                             )
                         },
@@ -347,7 +347,7 @@ private fun StrategyCard(rank: Int, c: Candidate, onSetAlert: () -> Unit, onPlan
         c.backtest?.let { BacktestTable(it, s) }
         Text("Entry rules", fontSize = 12.sp, color = TextMid)
         s.conditions(c.direction).forEach { Text("• ${it.describe()}", fontSize = 13.sp) }
-        Hint("Exit: stop ${fmtOrDash(s.stopAtr, 1)}× ATR(14), target ${fmtOrDash(s.targetR, 1)}R, time-out after ${s.maxBars} bars.")
+        Hint("Exit: ${s.exitSummary}.")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = onSetAlert) { Text("Set alert with this") }
             OutlinedButton(onClick = onPlan) { Text("Plan it") }
