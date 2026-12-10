@@ -22,18 +22,25 @@ import kotlinx.serialization.Serializable
  * confirmed 1h swing when that is further (never less than 2R).
  */
 
+/** "5m", "1h", "4h", "1d". */
+fun tfWord(minutes: Int): String = when {
+    minutes >= 1440 && minutes % 1440 == 0 -> "${minutes / 1440}d"
+    minutes >= 60 && minutes % 60 == 0 -> "${minutes / 60}h"
+    else -> "${minutes}m"
+}
+
 @Serializable
 enum class TrendMode(val label: String, val blurb: String) {
-    STRUCTURE_EMA("Structure + EMA", "last 1h break of structure AND price on the right side of the 1h EMA50"),
-    STRUCTURE("Structure only", "direction of the last 1h break of structure (BOS/CHoCH, on closes)"),
-    EMA("EMA only", "1h EMA20 above/below EMA50"),
+    STRUCTURE_EMA("Structure + EMA", "last break of structure on the trend chart AND price on the right side of its EMA50"),
+    STRUCTURE("Structure only", "direction of the last break of structure on the trend chart (BOS/CHoCH, on closes)"),
+    EMA("EMA only", "EMA20 above/below EMA50 on the trend chart"),
 }
 
 @Serializable
 enum class ZoneType(val id: String, val label: String, val blurb: String) {
     VALUE("value", "Value zone", "a pullback into the EMA20-EMA50 band"),
     FIB("fib", "Fib zone", "a pullback to 0.5-0.786 of the latest impulse leg"),
-    FLIP("flip", "Flip zone", "a retest of the last 1h swing that was broken (old resistance becomes support)"),
+    FLIP("flip", "Flip zone", "a retest of the last trend-chart swing that was broken (old resistance becomes support)"),
     DEMAND_SUPPLY("ob", "Demand / supply", "a return to the base the last strong impulse launched from"),
     FVG("fvg", "Fair value gap", "a retrace into an unfilled imbalance"),
     PREV_DAY("pd", "Previous day level", "a retest of yesterday's high or low"),
@@ -49,7 +56,7 @@ enum class EntryTrigger(val label: String) {
 @Serializable
 enum class TargetMode(val label: String) {
     FIXED_2R("Fixed 2R"),
-    NEXT_SWING("Next 1h swing (at least 2R)"),
+    NEXT_SWING("Next trend-chart swing (at least 2R)"),
 }
 
 /** Higher-timeframe candles built from a lower-timeframe series; [done] maps each lower bar to its last CLOSED bucket. */
@@ -64,7 +71,12 @@ internal class HtfBars(
             val span = minutes * 60L
             val starts = ArrayList<Long>()
             val o = ArrayList<Double>(); val h = ArrayList<Double>(); val l = ArrayList<Double>(); val c = ArrayList<Double>()
+            // Real higher-timeframe candles when the engine attached them; rebuilt ones only for the
+            // stretch before they start. Either way only CLOSED buckets are used (see done[]).
+            val real = s.higher[minutes]?.candles.orEmpty()
+            val realFrom = real.firstOrNull()?.timeSec ?: Long.MAX_VALUE
             for (k in s.candles) {
+                if (k.timeSec >= realFrom) break
                 val b = Math.floorDiv(k.timeSec, span) * span
                 if (starts.isEmpty() || starts[starts.size - 1] != b) {
                     starts += b; o += k.open; h += k.high; l += k.low; c += k.close
@@ -75,6 +87,12 @@ internal class HtfBars(
                     c[j] = k.close
                 }
             }
+            // a rebuilt bucket that overlaps the first real candle is replaced by the real one
+            if (real.isNotEmpty() && starts.isNotEmpty() && starts[starts.size - 1] + span > realFrom) {
+                val j = starts.size - 1
+                starts.removeAt(j); o.removeAt(j); h.removeAt(j); l.removeAt(j); c.removeAt(j)
+            }
+            for (k in real) { starts += k.timeSec; o += k.open; h += k.high; l += k.low; c += k.close }
             val done = IntArray(s.size)
             var d = -1
             for (i in 0 until s.size) {
@@ -159,6 +177,8 @@ data class TrendZoneEntry(
     val targetR: Double = 2.0,
 ) : Condition(), StructureExits {
 
+    override fun higherTimeframes() = setOf(htfMinutes)
+
     private class Scan(val signal: BooleanArray, val stop: DoubleArray, val target: DoubleArray)
 
     override fun signal(s: CandleSeries): BooleanArray = scan(s).signal
@@ -166,7 +186,7 @@ data class TrendZoneEntry(
 
     override fun describe(): String {
         val dir = if (side == Side.BULLISH) "up" else "down"
-        return "${htfMinutes / 60}h trend $dir (${trend.label}) · ${zone.label}: ${zone.blurb} · entry: ${entry.label} · " +
+        return "${tfWord(htfMinutes)} trend $dir (${trend.label}) · ${zone.label}: ${zone.blurb} · entry: ${entry.label} · " +
             "stop just beyond the entry candle · target ${target.label}"
     }
 

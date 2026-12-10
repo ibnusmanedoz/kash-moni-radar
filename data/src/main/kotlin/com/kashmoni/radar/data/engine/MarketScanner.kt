@@ -85,7 +85,8 @@ class MarketScanner(private val market: MarketData) {
         }
         for (tf in ScanEngine.trendTimeframes(strategies) + listOfNotNull(extraTf)) {
             if (byTf.containsKey(tf)) continue
-            fetch(instrument, tf, ScanEngine.TREND_BARS, problems)?.let { put(tf, it, ScanEngine.TREND_BARS) }
+            val n = ScanEngine.trendBarsFor(strategies, tf, bars)
+            fetch(instrument, tf, n, problems)?.let { put(tf, it, n) }
         }
 
         val isCrypto = instrument.market == MarketClass.CRYPTO_SPOT || instrument.market == MarketClass.CRYPTO_FUT
