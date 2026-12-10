@@ -94,7 +94,7 @@ private val barChoices = listOf(1000, 2000, 3000, 5000)
  */
 @Composable
 fun ScanScreen(onBack: () -> Unit, initialStrategyId: String? = null) {
-    val scannable = remember { Strategies.all.filter { it.available } }
+    val scannable = remember { Strategies.active.filter { it.available } }
     var strategyId by rememberSaveable { mutableStateOf(initialStrategyId?.takeIf { id -> scannable.any { it.id == id } } ?: scannable.firstOrNull()?.id ?: "") }
     var kind by rememberSaveable { mutableStateOf(ScanKind.MY_ALERTS) }
     var scope by rememberSaveable { mutableStateOf(ScanScope.METALS) }
@@ -341,7 +341,7 @@ private fun StrategyPicker(current: String, onPick: (String) -> Unit, onDismiss:
         title = { Text("Strategy") },
         text = {
             Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
-                Strategies.all.filter { it.available }.forEach { s ->
+                Strategies.active.filter { it.available }.forEach { s ->
                     val symbols = s.symbols?.joinToString(" ") ?: "takes any market in scope"
                     val markets = if (s.markets.size == MarketClass.entries.size) "all markets"
                     else s.markets.joinToString(", ") { it.label }

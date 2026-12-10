@@ -59,6 +59,11 @@ import com.kashmoni.radar.core.alert.AlertRule
 import com.kashmoni.radar.core.alert.Band
 import com.kashmoni.radar.core.alert.Compare
 import com.kashmoni.radar.core.alert.Condition
+import com.kashmoni.radar.core.alert.TargetMode
+import com.kashmoni.radar.core.alert.TrendMode
+import com.kashmoni.radar.core.alert.EntryTrigger
+import com.kashmoni.radar.core.alert.ZoneType
+import com.kashmoni.radar.core.alert.TrendZoneEntry
 import com.kashmoni.radar.core.alert.Cross
 import com.kashmoni.radar.core.alert.Grade
 import com.kashmoni.radar.core.alert.Grader
@@ -491,6 +496,7 @@ private val conditionTemplates: List<Pair<String, Condition?>> = listOf(
     "Impulse leg + Fib pullback (0.5-0.786) + reversal candle" to Condition.FibPullback(Side.BULLISH),
     "Higher-timeframe trend (e.g. 1h EMA20 vs EMA50)" to Condition.HtfTrend(up = true),
     "Stochastic cross in the oversold / overbought zone" to Condition.StochZoneTrade(Side.BULLISH, k = 8, d = 3, slowing = 3),
+    "Trend + Zone + Entry (1h trend, a zone, a trigger)" to TrendZoneEntry(Side.BULLISH),
     "PATTERNS, TREND & NEWS" to null,
     "Candle pattern (engulfing, pin bar, star…)" to Condition.CandlePattern(Side.BULLISH, Patterns.Kind.ANY),
     "Supertrend flips up / down" to Condition.SupertrendFlip(Side.BULLISH),
@@ -847,6 +853,18 @@ private fun ConditionFields(c: Condition, onChange: (Condition) -> Unit) {
                 IntField("Slow MA", c.slow, { onChange(c.copy(slow = it)) }, Modifier.weight(1f), min = 3)
             }
             Hint("Read on closed higher-timeframe candles built from this chart, so it never uses an unfinished hour.")
+        }
+        is TrendZoneEntry -> {
+            ChoiceChips(Side.entries, c.side, { it.label }) { onChange(c.copy(side = it)) }
+            Text("Zone", fontSize = 12.sp, color = TextMid)
+            ChoiceChips(ZoneType.entries, c.zone, { it.label }) { onChange(c.copy(zone = it)) }
+            Text("Entry trigger", fontSize = 12.sp, color = TextMid)
+            ChoiceChips(EntryTrigger.entries, c.entry, { if (it == EntryTrigger.CANDLE) "Candlestick" else "Stochastic" }) { onChange(c.copy(entry = it)) }
+            Text("1h trend", fontSize = 12.sp, color = TextMid)
+            ChoiceChips(TrendMode.entries, c.trend, { it.label }) { onChange(c.copy(trend = it)) }
+            Text("Target", fontSize = 12.sp, color = TextMid)
+            ChoiceChips(TargetMode.entries, c.target, { it.label }) { onChange(c.copy(target = it)) }
+            Hint("${c.zone.blurb.replaceFirstChar { it.uppercase() }}. Use it on a 15m or 5m alert. Stop just beyond the entry candle.")
         }
         is Condition.StochZoneTrade -> {
             ChoiceChips(Side.entries, c.side, { it.label }) { onChange(c.copy(side = it)) }

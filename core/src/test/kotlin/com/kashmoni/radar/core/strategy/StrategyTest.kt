@@ -34,8 +34,9 @@ class StrategyTest {
 
     @Test
     fun catalog_hasTheFourteenSpecStrategies() {
-        assertEquals(19, Strategies.all.size)            // 14 SPEC + 3 HTF (v1.14) + Fib pullback (v1.15) + 1h/Stoch zone (v1.16)
-        assertEquals(19, Strategies.all.map { it.id }.toSet().size)
+        assertEquals(26, Strategies.all.size)            // 19 classic (17 retired in v1.17) + 7 Trend + Zone + Entry
+        assertEquals(26, Strategies.all.map { it.id }.toSet().size)
+        assertEquals(9, Strategies.active.size)          // 7 zones + the trader's Fib pullback and Stochastic zone
         for (s in Strategies.all.filter { it.available }) {
             assertTrue("${s.id} long rules", s.long.isNotEmpty())
             assertTrue("${s.id} short rules", s.short.isNotEmpty())

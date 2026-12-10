@@ -204,7 +204,7 @@ object ScanEngine {
 
     /** Strategies that can legally be offered for this instrument, in any direction. */
     fun legalFor(instrument: Instrument): List<StrategyDef> =
-        Strategies.all.filter { s -> Direction.entries.any { d -> Ranker.isLegal(s, instrument, d, null) } }
+        Strategies.active.filter { s -> Direction.entries.any { d -> Ranker.isLegal(s, instrument, d, null) } }
 
     /** The entry timeframes a scan of [strategies] on one symbol must fetch at full history. */
     fun entryTimeframes(strategies: List<StrategyDef>): Set<Int> =

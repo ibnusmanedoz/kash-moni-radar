@@ -59,6 +59,11 @@ data class AppSettings(
     val watchlist: List<String>? = null,
     /** v1.14 — how many candles Decide (and Scan, by default) backtests on. More = fewer "thin" verdicts. */
     val backtestBars: Int = 2000,
+    /** v1.17 — Trend + Zone + Entry: entry timeframe (15 or 5 minutes), trigger, trend reading, target. */
+    val tzeTfMin: Int = 15,
+    val tzeEntry: EntryTrigger = EntryTrigger.CANDLE,
+    val tzeTrend: TrendMode = TrendMode.STRUCTURE_EMA,
+    val tzeTarget: TargetMode = TargetMode.FIXED_2R,
 ) {
     val telegramOn: Boolean get() = telegramToken.isNotBlank() && telegramChatId.isNotBlank()
 

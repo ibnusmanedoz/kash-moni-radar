@@ -3,6 +3,11 @@ package com.kashmoni.radar.core.strategy
 import com.kashmoni.radar.core.alert.Band
 import com.kashmoni.radar.core.alert.Compare
 import com.kashmoni.radar.core.alert.Condition
+import com.kashmoni.radar.core.alert.ZoneType
+import com.kashmoni.radar.core.alert.TrendZoneEntry
+import com.kashmoni.radar.core.alert.TargetMode
+import com.kashmoni.radar.core.alert.TrendMode
+import com.kashmoni.radar.core.alert.EntryTrigger
 import com.kashmoni.radar.core.alert.Cross
 import com.kashmoni.radar.core.alert.MaKind
 import com.kashmoni.radar.core.alert.Side
@@ -42,6 +47,11 @@ data class StrategyDef(
     val note: String? = null,
     /** Set when exits come from chart structure, not ATR multiples: shown instead of "stop N×ATR". */
     val exitText: String? = null,
+    /**
+     * v1.17 — replaced by the Trend + Zone + Entry family. Hidden from Strategies, Decide and Scan,
+     * but still found by id so alerts and watches made with it keep working.
+     */
+    val retired: Boolean = false,
 ) {
     /** One line describing the exits, as every screen should show them. */
     val exitSummary: String
@@ -72,7 +82,7 @@ object Strategies {
 
     private fun ema20over50(c: Compare) = Condition.MaCompare(20, 50, c)
 
-    val all: List<StrategyDef> = listOf(
+    private val classic: List<StrategyDef> = listOf(
         StrategyDef(
             id = "pullback-ema", name = "Pullback EMA",
             summary = "Trend continuation after a pullback: EMA20 above EMA50, Stochastic turns up from oversold.",
@@ -256,6 +266,48 @@ object Strategies {
             exitText = "stop just beyond the candle that made the Stochastic cross; take profit when %K reaches the opposite zone (80 for buys, 20 for sells), closed at that candle's close; time-out after 48 bars",
         ),
     )
+
+    /** The trader's own two strategies stay active next to the Trend + Zone + Entry family. */
+    private val KEEP = setOf("fib-impulse-pullback", "htf-stoch-zone")
+
+    /**
+     * v1.17 — Trend + Zone + Entry options (entry timeframe, trigger, trend reading, target), set by
+     * the app from Settings. One strategy per zone is generated from them.
+     */
+    data class TzeOptions(
+        val entryTf: Timeframe = Timeframe.M15,
+        val entry: EntryTrigger = EntryTrigger.CANDLE,
+        val trend: TrendMode = TrendMode.STRUCTURE_EMA,
+        val target: TargetMode = TargetMode.FIXED_2R,
+    )
+
+    @Volatile
+    var tzeOptions: TzeOptions = TzeOptions()
+
+    fun tzeId(zone: ZoneType) = "tze-" + zone.id
+
+    fun tze(zone: ZoneType, o: TzeOptions = tzeOptions): StrategyDef {
+        fun cond(side: Side) = TrendZoneEntry(side = side, zone = zone, entry = o.entry, trend = o.trend, target = o.target)
+        val entryWord = if (o.entry == EntryTrigger.CANDLE) "a reversal candle" else "a Stochastic (8,3,3) cross"
+        return StrategyDef(
+            id = tzeId(zone), name = "Trend + ${zone.label}",
+            summary = "1h trend (${o.trend.label.lowercase()}), then on ${o.entryTf.label}: ${zone.blurb}, entered on $entryWord.",
+            markets = setOf(MarketClass.FOREX, MarketClass.METALS, MarketClass.INDICES, MarketClass.CRYPTO_FUT, MarketClass.SYNTHETICS),
+            entryTf = listOf(o.entryTf), trendTf = Timeframe.H1,
+            likes = TREND + HTF + setOf("normal", "london", "ny"), avoids = setOf("ranging"),
+            long = listOf(cond(Side.BULLISH)), short = listOf(cond(Side.BEARISH)),
+            maxBars = 48,
+            exitText = "tight stop just beyond the entry candle (+0.1×ATR), target ${o.target.label}, time-out after 48 bars",
+        )
+    }
+
+    /** Every strategy, retired ones included (alerts made with them must still resolve). */
+    val all: List<StrategyDef>
+        get() = classic.map { if (it.id in KEEP) it else it.copy(retired = true) } + ZoneType.entries.map { tze(it) }
+
+    /** What Strategies, Decide and Scan offer. */
+    val active: List<StrategyDef>
+        get() = all.filter { !it.retired }.sortedBy { if (it.id.startsWith("tze-")) 0 else 1 }   // the family first
 
     fun byId(id: String): StrategyDef? = all.firstOrNull { it.id == id }
 }
