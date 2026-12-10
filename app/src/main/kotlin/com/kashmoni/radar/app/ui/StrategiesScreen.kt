@@ -57,12 +57,17 @@ import com.kashmoni.radar.core.strategy.Direction
 import com.kashmoni.radar.core.strategy.Ranker
 import com.kashmoni.radar.core.strategy.Strategies
 import com.kashmoni.radar.core.strategy.StrategyDef
+import com.kashmoni.radar.core.alert.EntryTrigger
+import com.kashmoni.radar.core.alert.TrendMode
+import com.kashmoni.radar.core.alert.TargetMode
+import com.kashmoni.radar.core.market.Timeframe
+import androidx.compose.runtime.collectAsState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.UUID
 
-/** Strategies tab: the 14 built-in strategies, each with a full detail page. */
+/** Strategies tab: the Trend + Zone + Entry family (with its options) and the trader's own two. */
 @Composable
 fun StrategiesScreen(onSetAlert: (AlertRule) -> Unit, onScan: (strategyId: String?) -> Unit = {}) {
     var openId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -73,8 +78,29 @@ fun StrategiesScreen(onSetAlert: (AlertRule) -> Unit, onScan: (strategyId: Strin
         return
     }
 
+    val st by Radar.settings.settings.collectAsState()
+    // keep the generated Trend + Zone + Entry strategies in step with the options right away
+    Strategies.tzeOptions = Strategies.TzeOptions(
+        entryTf = if (st.tzeTfMin == 5) Timeframe.M5 else Timeframe.M15,
+        entry = st.tzeEntry, trend = st.tzeTrend, target = st.tzeTarget,
+    )
+    val list = remember(st.tzeTfMin, st.tzeEntry, st.tzeTrend, st.tzeTarget) { Strategies.active }
+
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         item {
+            SectionCard(title = "Trend + Zone + Entry") {
+                Hint("Every zone strategy below trades with the 1h trend, waits for price to reach its zone, then enters on your trigger. Tight stop just beyond the entry candle.")
+                Text("Entry chart", fontSize = 12.sp, color = TextMid)
+                ChoiceChips(listOf(15, 5), st.tzeTfMin, { "${it}m" }) { v -> Radar.settings.update { it.copy(tzeTfMin = v) } }
+                Text("Entry trigger", fontSize = 12.sp, color = TextMid)
+                ChoiceChips(EntryTrigger.entries, st.tzeEntry, { if (it == EntryTrigger.CANDLE) "Candlestick" else "Stochastic 8,3,3" }) { v -> Radar.settings.update { it.copy(tzeEntry = v) } }
+                Text("1h trend", fontSize = 12.sp, color = TextMid)
+                ChoiceChips(TrendMode.entries, st.tzeTrend, { it.label }) { v -> Radar.settings.update { it.copy(tzeTrend = v) } }
+                Hint(st.tzeTrend.blurb.replaceFirstChar { it.uppercase() } + ".")
+                Text("Target", fontSize = 12.sp, color = TextMid)
+                ChoiceChips(TargetMode.entries, st.tzeTarget, { it.label }) { v -> Radar.settings.update { it.copy(tzeTarget = v) } }
+            }
+            Spacer(Modifier.height(8.dp))
             Hint("Each strategy is a set of exact rules. Tap one for the long and short rules, where it works, exits, and a backtest on any symbol.")
             Spacer(Modifier.height(8.dp))
             OutlinedButton(onClick = { onScan(null) }, modifier = Modifier.fillMaxWidth()) {
@@ -82,7 +108,7 @@ fun StrategiesScreen(onSetAlert: (AlertRule) -> Unit, onScan: (strategyId: Strin
             }
             Spacer(Modifier.height(8.dp))
         }
-        items(Strategies.all, key = { it.id }) { s ->
+        items(list, key = { it.id }) { s ->
             Row(
                 Modifier.fillMaxWidth().clickable { openId = s.id }.padding(vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,

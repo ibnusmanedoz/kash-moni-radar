@@ -410,6 +410,8 @@ sealed class Condition {
         val deep: Double = 0.786,
         /** true (default since v1.15.1) = tight stop just beyond the entry candle; false = beyond the leg's start. */
         val stopAtCandle: Boolean = true,
+        /** false = only "is price in the Fib zone of a live leg" (used as the Fib zone of Trend + Zone + Entry). */
+        val needCandle: Boolean = true,
     ) : Condition(), StructureExits {
         override fun signal(s: CandleSeries): BooleanArray = scan(s).signal
         override fun exits(s: CandleSeries): Pair<DoubleArray, DoubleArray> = scan(s).let { it.stop to it.target }
@@ -492,6 +494,7 @@ sealed class Condition {
                 var touched = false
                 for (j in i - near + 1..i) if (!beyond(opp[j], lvlShallow)) touched = true
                 if (!touched || !beyond(s.closes[i], lvlDeep)) continue
+                if (!needCandle) { sig[i] = true; continue }
                 fun found(k: Patterns.Kind) = if (bull) Patterns.bullish(s, i, k) != null else Patterns.bearish(s, i, k) != null
                 // which candles make up the entry pattern: the entry candle, or all three for a star
                 val first = when {

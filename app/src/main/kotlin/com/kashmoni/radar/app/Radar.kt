@@ -108,6 +108,14 @@ object Radar {
             onBtcFlip = { event -> onBtcFlip(app, event) },
         ) { rule, event -> onFire(app, rule, event) }
         refreshDerivListing(app)
+        io.launch {
+            settings.settings.collect { st ->
+                com.kashmoni.radar.core.strategy.Strategies.tzeOptions = com.kashmoni.radar.core.strategy.Strategies.TzeOptions(
+                    entryTf = if (st.tzeTfMin == 5) com.kashmoni.radar.core.market.Timeframe.M5 else com.kashmoni.radar.core.market.Timeframe.M15,
+                    entry = st.tzeEntry, trend = st.tzeTrend, target = st.tzeTarget,
+                )
+            }
+        }
         seedWatchlist()
     }
 

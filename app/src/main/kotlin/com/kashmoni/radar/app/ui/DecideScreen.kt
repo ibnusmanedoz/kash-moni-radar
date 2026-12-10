@@ -240,7 +240,7 @@ fun DecideScreen(onSetAlert: (AlertRule) -> Unit, onPlan: (PlanSeed) -> Unit = {
                         }
                     }
                 }
-                val unavailable = Strategies.all.filter { !it.available }
+                val unavailable = Strategies.active.filter { !it.available }
                 unavailable.forEach { Hint("${it.name}: ${it.note}") }
                 if (st.problems.isNotEmpty()) Hint("Data issues: " + st.problems.joinToString("; "))
                 Hint(
