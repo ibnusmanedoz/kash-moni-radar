@@ -1,5 +1,7 @@
 package com.kashmoni.radar.app.ui
 
+import androidx.compose.foundation.clickable
+import com.kashmoni.radar.core.alert.AlertDirection
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -249,6 +251,7 @@ private fun BreakdownCard(byGrade: List<com.kashmoni.radar.core.alert.GradeStats
 /** An alert waiting for an answer: one tap either way, and the trade result if you took it. */
 @Composable
 private fun PendingCard(event: FireEvent, onTook: () -> Unit, onSkip: () -> Unit, onPlan: () -> Unit) {
+    var chart by remember { mutableStateOf(false) }
     SectionCard(accent = WarnAmber) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -257,8 +260,10 @@ private fun PendingCard(event: FireEvent, onTook: () -> Unit, onSkip: () -> Unit
                 fontSize = 16.sp,
                 modifier = Modifier.weight(1f),
             )
+            Text("📈", fontSize = 16.sp, modifier = Modifier.clickable { chart = true }.padding(end = 10.dp))
             Text(formatTime(event.firedAt), fontSize = 12.sp, color = TextMid)
         }
+        if (chart) EventChart(event) { chart = false }
         Text("${event.alertName} @ ${Condition.fmt(event.price)}", fontSize = 14.sp)
         event.levels?.let { l ->
             Text(
@@ -280,6 +285,7 @@ private fun PendingCard(event: FireEvent, onTook: () -> Unit, onSkip: () -> Unit
 /** One fired alert, with whatever you have recorded about it so far. */
 @Composable
 private fun JournalCard(event: FireEvent, onAnswer: () -> Unit) {
+    var chart by remember { mutableStateOf(false) }
     val accent = when (event.taken) {
         true -> if ((event.outcomeR ?: 0.0) >= 0) OkGreen else WarnAmber
         false -> TextMid
@@ -293,8 +299,10 @@ private fun JournalCard(event: FireEvent, onAnswer: () -> Unit) {
                 fontSize = 16.sp,
                 modifier = Modifier.weight(1f),
             )
+            Text("📈", fontSize = 16.sp, modifier = Modifier.clickable { chart = true }.padding(end = 10.dp))
             Text(formatTime(event.firedAt), fontSize = 12.sp, color = TextMid)
         }
+        if (chart) EventChart(event) { chart = false }
         Text("${event.alertName} @ ${Condition.fmt(event.price)}", fontSize = 14.sp)
         val inst = Instruments.resolve(event.symbol)
         val l = event.levels
@@ -627,4 +635,20 @@ private fun JStat(label: String, value: String, color: androidx.compose.ui.graph
         Text(value, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = color)
         Text(label, fontSize = 10.sp, color = TextMid)
     }
+}
+
+/** v1.20 — the alert's chart around the candle it fired on, with the plan it carried. */
+@Composable
+private fun EventChart(event: FireEvent, onDismiss: () -> Unit) {
+    val rule = Radar.alerts.rules.value.firstOrNull { it.id == event.alertId }
+    ChartSheet(
+        title = "${event.direction.prefix} ${event.symbol} · ${event.alertName}",
+        symbol = event.symbol,
+        tfMin = event.timeframeMin,
+        conditions = rule?.conditions.orEmpty(),
+        buy = event.levels?.buy ?: (event.direction != AlertDirection.SELL),
+        levels = event.levels,
+        markTime = event.barTime,
+        onDismiss = onDismiss,
+    )
 }

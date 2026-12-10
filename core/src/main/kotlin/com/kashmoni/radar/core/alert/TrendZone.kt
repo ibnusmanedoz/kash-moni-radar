@@ -179,6 +179,23 @@ data class TrendZoneEntry(
 
     override fun higherTimeframes() = setOf(htfMinutes)
 
+    override fun layers(s: CandleSeries): ChartLayers? {
+        if (s.size < 30) return null
+        val bull = side == Side.BULLISH
+        val htf = HtfBars.build(s, htfMinutes)
+        val st = HtfStructure.of(htf, trend)
+        val atr = Atr.compute(s.highs, s.lows, s.closes)
+        val want = if (bull) 1 else -1
+        return ChartLayers(
+            trend = BooleanArray(s.size) { i -> htf.done[i].let { b -> b >= 0 && st.trend[b] == want } },
+            trendLabel = "${tfWord(htfMinutes)} trend ${if (bull) "up" else "down"} (${trend.label})",
+            zone = zoneHits(s, htf, st, atr, bull),
+            zoneLabel = zone.label,
+            stoch = if (entry == EntryTrigger.STOCH) Stochastic.compute(s.highs, s.lows, s.closes, stochK, stochD, stochSlowing) else null,
+            stochLabel = "Stochastic $stochK,$stochD,$stochSlowing",
+        )
+    }
+
     override fun stages(s: CandleSeries, i: Int): List<Pair<String, Boolean>>? {
         if (s.size < 30 || i < 2 || i >= s.size) return null
         val bull = side == Side.BULLISH

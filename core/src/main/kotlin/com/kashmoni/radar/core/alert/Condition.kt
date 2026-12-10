@@ -76,6 +76,9 @@ sealed class Condition {
      */
     open fun stages(s: CandleSeries, i: Int): List<Pair<String, Boolean>>? = null
 
+    /** v1.20 — what this condition draws on the setup chart (trend, zone, Stochastic). */
+    open fun layers(s: CandleSeries): ChartLayers? = null
+
     abstract fun signal(s: CandleSeries): BooleanArray
 
     /** Plain-English description, e.g. "RSI(14) crosses below 30". */
@@ -542,6 +545,8 @@ sealed class Condition {
         val kind: MaKind = MaKind.EMA,
     ) : Condition() {
         override fun higherTimeframes() = setOf(htfMinutes)
+        override fun layers(s: CandleSeries) =
+            ChartLayers(trend = signal(s), trendLabel = "${tfWord(htfMinutes)} trend ${if (up) "up" else "down"} (EMA$fast over EMA$slow)")
         override fun signal(s: CandleSeries): BooleanArray {
             val n = s.size
             val out = BooleanArray(n)
@@ -599,6 +604,10 @@ sealed class Condition {
         val overbought: Double = 80.0,
         val k: Int = 14, val d: Int = 3, val slowing: Int = 3,
     ) : Condition(), StructureExits {
+        override fun layers(s: CandleSeries) = ChartLayers(
+            stoch = Stochastic.compute(s.highs, s.lows, s.closes, k, d, slowing),
+            stochLabel = "Stochastic $k,$d,$slowing", oversold = oversold, overbought = overbought,
+        )
         override fun signal(s: CandleSeries): BooleanArray {
             val r = Stochastic.compute(s.highs, s.lows, s.closes, k, d, slowing)
             val n = s.size

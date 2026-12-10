@@ -46,6 +46,8 @@ object Backtester {
         val recentExpectancyR: Double = 0.0,
         /** Round-trip trading cost assumed, as a % of price. */
         val costPct: Double = 0.0,
+        /** v1.20 — running total in R after each trade, for the equity curve. */
+        val curve: List<Double> = emptyList(),
     )
 
     /** All conditions true at once (AND). */
@@ -134,8 +136,10 @@ object Backtester {
         var equity = 0.0
         var peak = 0.0
         var dd = 0.0
+        val curve = ArrayList<Double>(list.size)
         for (t in list) {
             equity += t.r
+            curve += equity
             peak = max(peak, equity)
             dd = max(dd, peak - equity)
         }
@@ -157,6 +161,7 @@ object Backtester {
             recentTrades = recent.size,
             recentExpectancyR = if (recent.isEmpty()) 0.0 else recent.sumOf { it.r } / recent.size,
             costPct = costPct,
+            curve = curve,
         )
     }
 }

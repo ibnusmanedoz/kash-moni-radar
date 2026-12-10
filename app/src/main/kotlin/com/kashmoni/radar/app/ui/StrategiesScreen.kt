@@ -330,7 +330,18 @@ private fun StrategyDetail(s: StrategyDef, onBack: () -> Unit, onSetAlert: (Aler
                                     KVInline("Avg", "%+.2fR".format(r.expectancyR))
                                     KVInline("Max DD", "%.1fR".format(r.maxDrawdownR))
                                 }
+                                EquityCurve(r.curve)
                             }
+                            var showChart by remember(b.symbol, d) { mutableStateOf(false) }
+                            TextButton(onClick = { showChart = true }) { Text("📈 See ${d.label.lowercase()} setups on the chart") }
+                            if (showChart) ChartSheet(
+                                title = "${s.name} · ${d.label}",
+                                symbol = b.symbol,
+                                tfMin = s.entryTf.first().minutes,
+                                conditions = s.conditions(d),
+                                buy = d == Direction.LONG,
+                                onDismiss = { showChart = false },
+                            )
                             if (r.signalNow) Pill("Signal on the last closed bar", OkGreen)
                         }
                     }
