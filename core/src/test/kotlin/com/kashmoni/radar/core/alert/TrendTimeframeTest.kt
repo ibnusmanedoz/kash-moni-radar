@@ -60,9 +60,12 @@ class TrendTimeframeTest {
         assertEquals(rebuilt.done.last(), mixed.done.last())
         assertEquals(rebuilt.c[rebuilt.done.last()], mixed.c[mixed.done.last()], 1e-9)
         // the open hour is never used, even though the real feed already has it
-        val last = m1.size - 1
-        val openHourStart = Math.floorDiv(m1.candles[last].timeSec, 3600L) * 3600L
-        assertTrue(withReal.done[last] < 0 || h1.candles[withReal.done[last]].timeSec < openHourStart)
+        for (i in m1.candles.indices) {
+            val d = withReal.done[i]
+            val barClose = m1.candles[i].timeSec + 60
+            if (d >= 0) assertTrue(h1.candles[d].timeSec + 3600 <= barClose)
+            if (d + 1 < h1.size) assertTrue(h1.candles[d + 1].timeSec + 3600 > barClose)
+        }
     }
 
     @Test
