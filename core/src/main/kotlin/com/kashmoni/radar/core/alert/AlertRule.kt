@@ -44,6 +44,11 @@ data class AppSettings(
     val btcFlipAlert: Boolean = false,
     /** v1.19 — a quiet notification when an alert is one step from firing ("getting ready"). */
     val readyNotices: Boolean = true,
+    /**
+     * v1.21 — the timeframes this trader sets alerts on (minutes). The smallest is the fastest
+     * Radar checks; fewer / bigger timeframes = less battery. null = not asked yet (match alerts).
+     */
+    val alertTfs: List<Int>? = null,
     /** Trade-plan calculator: account balance and risk per trade. */
     val balance: Double = 0.0,
     val riskPct: Double = 1.0,

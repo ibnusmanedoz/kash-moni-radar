@@ -57,6 +57,8 @@ fun AlertsScreen(onEdit: (AlertRule) -> Unit, onNew: () -> Unit, onOpenSettings:
     val setupOk = rememberSetupOk()
     var confirmDelete by remember { mutableStateOf<AlertRule?>(null) }
     var editWatch by remember { mutableStateOf<AlertRule?>(null) }
+    val st by Radar.settings.settings.collectAsState()
+    AlertSpeedQuestion()
 
     Column(Modifier.fillMaxSize()) {
     // Monitoring bar: one line of status + a nudge when the phone isn't set up for background alerts.
@@ -119,6 +121,13 @@ fun AlertsScreen(onEdit: (AlertRule) -> Unit, onNew: () -> Unit, onOpenSettings:
                             )
                         }
                         Text(rule.summary(), fontSize = 13.sp, lineHeight = 18.sp)
+                        st.alertTfs?.let { tfs ->
+                            val floor = com.kashmoni.radar.core.alert.WakePlan.floorMin(tfs.ifEmpty { null })
+                            if (rule.timeframeMin < floor) Text(
+                                "🔋 Checked every ${com.kashmoni.radar.core.market.Timeframe.of(floor).label} (battery setting), so it can be late",
+                                fontSize = 12.sp, color = WarnAmber,
+                            )
+                        }
                         ready.firstOrNull { it.ruleId == rule.id }?.let { u ->
                             Text("⏳ One step away · waiting for ${u.waiting}", fontSize = 12.sp, color = WarnAmber)
                         }
