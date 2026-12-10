@@ -209,6 +209,14 @@ object Radar {
     }
 
     /** Called by the background service every tick: rings an unstopped alarm again (up to 5 times). */
+    /** v1.21 — when an unstopped alarm should ring again (so the waker wakes for it). */
+    fun reRingDueAt(): Long? {
+        val u = unstopped ?: return null
+        val every = settings.value.reRingMinutes
+        if (every <= 0 || u.rings >= 5) return null
+        return u.lastRing + every * 60L
+    }
+
     fun maybeReRing(context: Context, nowSec: Long) {
         val u = unstopped ?: return
         val every = settings.value.reRingMinutes

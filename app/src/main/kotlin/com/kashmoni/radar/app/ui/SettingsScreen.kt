@@ -135,6 +135,8 @@ fun SettingsScreen(onBack: () -> Unit, onAskNotifications: () -> Unit, onOpenToo
                 status.lastError?.let { Text("Last feed problem: $it", fontSize = 12.sp, color = WarnAmber) }
             }
 
+            AlertSpeedCard()
+
             SectionCard(title = "Phone setup", accent = if (canNotify && batteryOk) OkGreen else WarnAmber) {
                 SetupRow("Notifications", canNotify, "Allow") { onAskNotifications() }
                 SetupRow("Run in background (no battery limits)", batteryOk, "Allow") { askBatteryExemption(context) }

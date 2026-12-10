@@ -7,20 +7,18 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
-import android.os.PowerManager
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import com.kashmoni.radar.app.Radar
 import com.kashmoni.radar.app.notif.Notifications
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -35,8 +33,7 @@ import java.util.Locale
 class RadarService : Service() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private var loop: Job? = null
-    private var wakeLock: PowerManager.WakeLock? = null
+    private var watchers: Job? = null
     private val clock = SimpleDateFormat("HH:mm", Locale.getDefault())
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -48,44 +45,27 @@ class RadarService : Service() {
             return START_NOT_STICKY
         }
         goForeground(statusText())
-        if (wakeLock == null) {
-            wakeLock = (getSystemService(Context.POWER_SERVICE) as PowerManager)
-                .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "kashmoni:radar")
-                .apply { setReferenceCounted(false); acquire() }
-        }
-        if (loop == null) {
+        if (watchers == null) {
             Radar.engine.reset()
             Radar.engine.setRunning(true)
-            loop = scope.launch {
-                while (isActive) {
-                    if (Radar.alerts.enabledCount() == 0) {
-                        stopEverything()
-                        break
+            isRunning = true
+            // v1.21: re-plan the next wake whenever alerts or the timeframe choice change
+            watchers = scope.launch {
+                combine(Radar.alerts.rules, Radar.settings.settings) { r, st -> r.filter { it.enabled }.map { it.timeframeMin to it.trigger } to st.alertTfs }
+                    .distinctUntilChanged()
+                    .collect {
+                        if (Radar.alerts.enabledCount() == 0) stopEverything() else Waker.schedule(this@RadarService)
                     }
-                    try {
-                        Radar.engine.tick(System.currentTimeMillis() / 1000)
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        // A bad tick must never kill monitoring; the status card shows the error.
-                    }
-                    Radar.maybeReRing(this@RadarService, System.currentTimeMillis() / 1000)
-                    Notifications.updateService(this@RadarService, statusText())
-                    delay(TICK_MS)
-                }
             }
         }
+        // a first check straight away; after that the alarm wakes us at each candle close
+        Waker.runNow(this)
         return START_STICKY
     }
 
-    private fun statusText(): String {
-        val n = Radar.alerts.enabledCount()
-        val last = Radar.engine.status.value.lastCheckAt
-        val at = if (last > 0) " · checked ${clock.format(Date(last * 1000))}" else ""
-        val ready = Radar.engine.upcoming.value
-        val r = if (ready.isEmpty()) "" else " · ${ready.size} getting ready: " + ready.map { it.symbol }.distinct().take(3).joinToString(", ")
-        return "Watching $n alert${if (n == 1) "" else "s"}$at$r"
-    }
+    private fun statusText(): String = statusText(this)
+
+
 
     private fun goForeground(text: String) {
         val type = if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0
@@ -98,23 +78,37 @@ class RadarService : Service() {
     }
 
     private fun stopEverything() {
+        Waker.cancel(this)
+        isRunning = false
         Radar.engine.setRunning(false)
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
 
     override fun onDestroy() {
-        loop?.cancel()
-        loop = null
+        watchers?.cancel()
+        watchers = null
         scope.cancel()
-        wakeLock?.let { if (it.isHeld) it.release() }
-        wakeLock = null
+        isRunning = false
         Radar.engine.setRunning(false)
         super.onDestroy()
     }
 
     companion object {
-        private const val TICK_MS = 15_000L
+        @Volatile var isRunning = false
+
+        private val clockFmt = SimpleDateFormat("HH:mm", Locale.getDefault())
+
+        fun statusText(context: Context): String {
+            val n = Radar.alerts.enabledCount()
+            val last = Radar.engine.status.value.lastCheckAt
+            val at = if (last > 0) " · checked ${clockFmt.format(Date(last * 1000))}" else ""
+            val next = Waker.nextAt.value
+            val nx = if (next > 0) " · next ${clockFmt.format(Date(next * 1000))}" else ""
+            val ready = Radar.engine.upcoming.value
+            val r = if (ready.isEmpty()) "" else " · ${ready.size} getting ready: " + ready.map { it.symbol }.distinct().take(3).joinToString(", ")
+            return "Watching $n alert${if (n == 1) "" else "s"}$at$nx$r"
+        }
         private const val ACTION_STOP = "com.kashmoni.radar.STOP"
 
         /** Starts monitoring if at least one alert is switched on. */
