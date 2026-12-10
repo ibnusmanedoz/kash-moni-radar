@@ -115,6 +115,19 @@ object Radar {
                 )
             }
         }
+        io.launch {
+            // v1.19 — one quiet notice per alert that is one step away; gone when it fires or fades
+            val shown = HashMap<String, String>()
+            engine.upcoming.collect { list ->
+                val on = settings.value.readyNotices
+                val now = if (on) list.associateBy { it.ruleId } else emptyMap()
+                for (id in shown.keys.toList()) if (id !in now) { Notifications.clearReady(app, id); shown.remove(id) }
+                for ((id, u) in now) {
+                    val key = u.waiting + "|" + u.met.size
+                    if (shown[id] != key) { Notifications.ready(app, u); shown[id] = key }
+                }
+            }
+        }
         seedWatchlist()
     }
 

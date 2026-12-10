@@ -82,7 +82,9 @@ class RadarService : Service() {
         val n = Radar.alerts.enabledCount()
         val last = Radar.engine.status.value.lastCheckAt
         val at = if (last > 0) " · checked ${clock.format(Date(last * 1000))}" else ""
-        return "Watching $n alert${if (n == 1) "" else "s"}$at"
+        val ready = Radar.engine.upcoming.value
+        val r = if (ready.isEmpty()) "" else " · ${ready.size} getting ready: " + ready.map { it.symbol }.distinct().take(3).joinToString(", ")
+        return "Watching $n alert${if (n == 1) "" else "s"}$at$r"
     }
 
     private fun goForeground(text: String) {

@@ -8,6 +8,8 @@ import com.kashmoni.radar.core.alert.Cross
 import com.kashmoni.radar.core.alert.FireEvent
 import com.kashmoni.radar.core.alert.Grader
 import com.kashmoni.radar.core.alert.Trigger
+import com.kashmoni.radar.core.alert.Readiness
+import com.kashmoni.radar.core.alert.Upcoming
 import com.kashmoni.radar.core.market.Instrument
 import com.kashmoni.radar.core.market.Instruments
 import com.kashmoni.radar.core.market.MarketClass
@@ -72,6 +74,18 @@ class AlertEngine(
     private val _status = MutableStateFlow(EngineStatus())
     val status: StateFlow<EngineStatus> = _status.asStateFlow()
 
+    /** v1.19 — alerts one step from firing, oldest first. */
+    private val _upcoming = MutableStateFlow<List<Upcoming>>(emptyList())
+    val upcoming: StateFlow<List<Upcoming>> = _upcoming.asStateFlow()
+
+    private fun setUpcoming(ruleId: String, u: Upcoming?) {
+        val cur = _upcoming.value
+        val old = cur.firstOrNull { it.ruleId == ruleId }
+        val kept = u?.let { if (old != null && old.waiting == it.waiting) it.copy(since = old.since) else it }
+        if (old == kept) return
+        _upcoming.value = (cur.filterNot { it.ruleId == ruleId } + listOfNotNull(kept)).sortedBy { it.since }
+    }
+
     fun setRunning(running: Boolean) {
         _status.value = _status.value.copy(running = running)
     }
@@ -82,6 +96,8 @@ class AlertEngine(
         } catch (ignored: Exception) {
         }
         val active = alerts.rules.value.filter { it.enabled }
+        val chartIds = active.filterNot { it.isWatch }.map { it.id }.toSet()
+        if (_upcoming.value.any { it.ruleId !in chartIds }) _upcoming.value = _upcoming.value.filter { it.ruleId in chartIds }
         // Strategy watches are not chart conditions: they get one load per bar of their own
         // timeframe and never a 300-bar condition fetch (SPEC §17.2).
         val watches = active.filter { it.isWatch }
@@ -140,6 +156,7 @@ class AlertEngine(
         for (tf2 in rule.confirm.map { it.timeframeMin }.distinct()) {
             fetchOrNull(instrument, tf2, 60)?.let { others[tf2] = it }
         }
+        setUpcoming(rule.id, try { Readiness.of(rule, series, nowSec, others) } catch (e: Exception) { null })
         val out = AlertEvaluator.evaluate(rule, series, nowSec, others) ?: return
 
         val s = settings.value
@@ -190,6 +207,7 @@ class AlertEngine(
             gradeNotes = grade?.let { g -> g.ok.map { "✓ $it" } + g.missing.map { "✗ $it" } }.orEmpty(),
             levels = levels,
         )
+        setUpcoming(rule.id, null)
         log.add(event)
         onFire(updated, event)
     }

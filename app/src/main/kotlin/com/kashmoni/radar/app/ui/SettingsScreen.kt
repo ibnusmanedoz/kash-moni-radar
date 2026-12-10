@@ -281,6 +281,17 @@ private fun MarketSection() {
             }
             Switch(checked = st.btcFlipAlert, onCheckedChange = { on -> Radar.settings.update { s -> s.copy(btcFlipAlert = on) } })
         }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Getting-ready notices")
+                Text(
+                    "A silent notification when an alert is one step from firing (e.g. trend and zone done, waiting for the entry).",
+                    fontSize = 12.sp,
+                    color = TextMid,
+                )
+            }
+            Switch(checked = st.readyNotices, onCheckedChange = { on -> Radar.settings.update { s -> s.copy(readyNotices = on) } })
+        }
         Text("News pause window (used by alerts that ask for it)", fontSize = 12.sp, color = TextMid)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             IntField("Minutes before", st.newsBeforeMin, { v -> Radar.settings.update { s -> s.copy(newsBeforeMin = v.coerceIn(0, 240)) } }, Modifier.weight(1f), min = 0)

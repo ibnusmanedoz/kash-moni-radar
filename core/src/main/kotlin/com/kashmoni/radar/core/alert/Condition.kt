@@ -70,6 +70,12 @@ sealed class Condition {
     /** v1.18 — higher timeframes (minutes) this condition reads; the engines attach those candles. */
     open fun higherTimeframes(): Set<Int> = emptySet()
 
+    /**
+     * v1.19 — for conditions made of steps (trend, zone, entry): each step on bar [i] and whether it
+     * holds, so the app can say "one step away". Null = a single step ([describe] / [test]).
+     */
+    open fun stages(s: CandleSeries, i: Int): List<Pair<String, Boolean>>? = null
+
     abstract fun signal(s: CandleSeries): BooleanArray
 
     /** Plain-English description, e.g. "RSI(14) crosses below 30". */
