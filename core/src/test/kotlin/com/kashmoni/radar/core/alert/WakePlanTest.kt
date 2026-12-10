@@ -30,7 +30,7 @@ class WakePlanTest {
         assertEquals(4, WakePlan.wakesPerHour(listOf(rule(15), rule(60)), null))
         assertEquals(60, WakePlan.wakesPerHour(listOf(rule(1)), null))
         // the old loop woke 240 times an hour no matter what
-        assertTrue(WakePlan.wakesPerHourFor(listOf(15, 60)) < 240 / 50)
+        assertEquals(4, WakePlan.wakesPerHourFor(listOf(15, 60)))
     }
 
     @Test
