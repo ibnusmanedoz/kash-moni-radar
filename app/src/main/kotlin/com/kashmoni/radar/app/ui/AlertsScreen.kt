@@ -53,6 +53,7 @@ fun AlertsScreen(onEdit: (AlertRule) -> Unit, onNew: () -> Unit, onOpenSettings:
     val context = LocalContext.current
     val rules by Radar.alerts.rules.collectAsState()
     val status by Radar.engine.status.collectAsState()
+    val ready by Radar.engine.upcoming.collectAsState()
     val setupOk = rememberSetupOk()
     var confirmDelete by remember { mutableStateOf<AlertRule?>(null) }
     var editWatch by remember { mutableStateOf<AlertRule?>(null) }
@@ -93,6 +94,7 @@ fun AlertsScreen(onEdit: (AlertRule) -> Unit, onNew: () -> Unit, onOpenSettings:
             ) {
                 item { Spacer(Modifier.height(4.dp)) }
                 item { NewsStrip(onOpen = onNews) }
+                item { GettingReady() }
                 items(rules, key = { it.id }) { rule ->
                     // A strategy watch has no conditions to edit, so it opens its own small dialog
                     // instead of the condition builder (SPEC §17.2).
@@ -117,6 +119,9 @@ fun AlertsScreen(onEdit: (AlertRule) -> Unit, onNew: () -> Unit, onOpenSettings:
                             )
                         }
                         Text(rule.summary(), fontSize = 13.sp, lineHeight = 18.sp)
+                        ready.firstOrNull { it.ruleId == rule.id }?.let { u ->
+                            Text("⏳ One step away · waiting for ${u.waiting}", fontSize = 12.sp, color = WarnAmber)
+                        }
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
                                 if (rule.fireCount > 0) "Fired ${rule.fireCount}× · last ${formatTime(rule.lastFiredAt)}" else "Not fired yet",

@@ -42,6 +42,8 @@ data class AppSettings(
     val newsAfterMin: Int = 15,
     /** Notify when Bitcoin's 4h trend flips (EMA20 crosses EMA50). */
     val btcFlipAlert: Boolean = false,
+    /** v1.19 — a quiet notification when an alert is one step from firing ("getting ready"). */
+    val readyNotices: Boolean = true,
     /** Trade-plan calculator: account balance and risk per trade. */
     val balance: Double = 0.0,
     val riskPct: Double = 1.0,

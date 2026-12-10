@@ -179,6 +179,27 @@ data class TrendZoneEntry(
 
     override fun higherTimeframes() = setOf(htfMinutes)
 
+    override fun stages(s: CandleSeries, i: Int): List<Pair<String, Boolean>>? {
+        if (s.size < 30 || i < 2 || i >= s.size) return null
+        val bull = side == Side.BULLISH
+        val htf = HtfBars.build(s, htfMinutes)
+        val st = HtfStructure.of(htf, trend)
+        val atr = Atr.compute(s.highs, s.lows, s.closes)
+        val z = zoneHits(s, htf, st, atr, bull)
+        val b = htf.done[i]
+        val trendOk = b >= 0 && st.trend[b] == (if (bull) 1 else -1)
+        val zoneOk = z[i] || z[i - 1] || z[i - 2]
+        val entryWord = when (entry) {
+            EntryTrigger.CANDLE -> "a ${if (bull) "bullish" else "bearish"} reversal candle on ${tfWord(s.timeframeMinutes)}"
+            EntryTrigger.STOCH -> "Stochastic $stochK,$stochD,$stochSlowing to cross ${if (bull) "up from below 20" else "down from above 80"}"
+        }
+        return listOf(
+            "${tfWord(htfMinutes)} trend ${if (bull) "up" else "down"}" to trendOk,
+            "price in the ${zone.label} zone" to zoneOk,
+            entryWord to signal(s)[i],
+        )
+    }
+
     private class Scan(val signal: BooleanArray, val stop: DoubleArray, val target: DoubleArray)
 
     override fun signal(s: CandleSeries): BooleanArray = scan(s).signal

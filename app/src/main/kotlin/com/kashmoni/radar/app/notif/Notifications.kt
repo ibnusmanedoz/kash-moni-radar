@@ -20,6 +20,7 @@ import com.kashmoni.radar.app.alarm.StopAlarmReceiver
 import com.kashmoni.radar.core.alert.AlertRule
 import com.kashmoni.radar.core.alert.Condition
 import com.kashmoni.radar.core.alert.FireEvent
+import com.kashmoni.radar.core.alert.Upcoming
 import com.kashmoni.radar.core.market.Instruments
 import com.kashmoni.radar.core.plan.Levels
 import com.kashmoni.radar.core.market.Timeframe
@@ -33,6 +34,8 @@ object Notifications {
     /** The quiet "watching N alerts" notification of the background service. */
     const val CHANNEL_SERVICE = "radar.service"
     const val SERVICE_NOTIFICATION_ID = 1
+    /** v1.19 — quiet "one step away" notices. */
+    const val CHANNEL_READY = "radar.ready"
 
     fun createChannels(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
@@ -51,6 +54,12 @@ object Notifications {
                 setSound(null, null)
                 enableVibration(false)     // AlarmPlayer vibrates with a buy/sell pattern
                 setBypassDnd(true)
+            },
+        )
+        nm.createNotificationChannel(
+            NotificationChannel(CHANNEL_READY, "Getting ready", NotificationManager.IMPORTANCE_LOW).apply {
+                description = "Quiet notice when an alert is one step from firing"
+                setShowBadge(true)
             },
         )
         nm.createNotificationChannel(
@@ -150,6 +159,38 @@ object Notifications {
         }
         NotificationManagerCompat.from(context).notify(nid, b.build())
         return nid
+    }
+
+    fun readyTitle(u: Upcoming): String =
+        "⏳ ${u.direction.prefix} ${u.symbol} ${Timeframe.of(u.timeframeMin).label} · ${u.ruleName}"
+
+    fun readyBody(u: Upcoming): String =
+        u.met.joinToString("\n") { "✓ $it" } + "\n⏳ waiting for: ${u.waiting}"
+
+    private fun readyId(ruleId: String) = ("ready|" + ruleId).hashCode()
+
+    /** A silent notice that [u] is one step from firing; replaced in place, never rings. */
+    @SuppressLint("MissingPermission")
+    fun ready(context: Context, u: Upcoming) {
+        if (!canNotify(context)) return
+        val body = readyBody(u)
+        val n = NotificationCompat.Builder(context, CHANNEL_READY)
+            .setSmallIcon(R.drawable.ic_stat_radar)
+            .setContentTitle(readyTitle(u))
+            .setContentText(body.lines().last())
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setOnlyAlertOnce(true)
+            .setSilent(true)
+            .setAutoCancel(true)
+            .setGroup("radar.ready")
+            .setContentIntent(openApp(context))
+            .build()
+        NotificationManagerCompat.from(context).notify(readyId(u.ruleId), n)
+    }
+
+    fun clearReady(context: Context, ruleId: String) {
+        NotificationManagerCompat.from(context).cancel(readyId(ruleId))
     }
 
     fun serviceNotification(context: Context, text: String) =

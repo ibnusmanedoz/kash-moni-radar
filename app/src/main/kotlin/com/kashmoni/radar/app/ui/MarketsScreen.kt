@@ -135,6 +135,7 @@ fun MarketsScreen(
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         Spacer(Modifier.height(8.dp))
         NewsStrip(onOpen = onNews)
+        GettingReady()
         Row(verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(
                 value = query,
