@@ -20,7 +20,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.KeyboardArrowRight
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -80,21 +82,59 @@ fun StrategiesScreen(onSetAlert: (AlertRule) -> Unit, onScan: (strategyId: Strin
 
     val st by Radar.settings.settings.collectAsState()
     // keep the generated Trend + Zone + Entry strategies in step with the options right away
-    Strategies.tzeOptions = Strategies.TzeOptions(
-        entryTf = if (st.tzeTfMin == 5) Timeframe.M5 else Timeframe.M15,
-        entry = st.tzeEntry, trend = st.tzeTrend, target = st.tzeTarget,
-    )
-    val list = remember(st.tzeTfMin, st.tzeEntry, st.tzeTrend, st.tzeTarget) { Strategies.active }
+    val opts = Strategies.tzeOptionsOf(st.tzeTrendTfMin, st.tzeTfMin, st.tzeEntry, st.tzeTrend, st.tzeTarget)
+    Strategies.tzeOptions = opts
+    val list = remember(opts) { Strategies.active }
+
+    // First visit: ask which timeframes this trader uses (1h trend / 15m entry pre-selected).
+    if (!st.tzeAsked) {
+        var t by remember { mutableStateOf(opts.trendTf) }
+        var e by remember { mutableStateOf(opts.entryTf) }
+        AlertDialog(
+            onDismissRequest = {},
+            title = { Text("How do you trade?") },
+            text = {
+                Column {
+                    Text("What timeframe do you read the trend on?", fontSize = 13.sp, color = TextMid)
+                    ChoiceChips(Strategies.TREND_TFS, t, { it.label }) { v ->
+                        t = v
+                        val ok = Strategies.entryTfsFor(v)
+                        if (e !in ok) e = ok.last()
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Text("What timeframe do you enter on?", fontSize = 13.sp, color = TextMid)
+                    ChoiceChips(Strategies.entryTfsFor(t), e, { it.label }) { v -> e = v }
+                    Spacer(Modifier.height(8.dp))
+                    Hint("1h trend with 15m entries is the default. Scalpers can go as low as 5m trend with 1m entries. You can change this any time below.")
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    Radar.settings.update { it.copy(tzeTrendTfMin = t.minutes, tzeTfMin = e.minutes, tzeAsked = true) }
+                }) { Text("Save") }
+            },
+            dismissButton = {
+                TextButton(onClick = { Radar.settings.update { it.copy(tzeAsked = true) } }) { Text("Use 1h / 15m") }
+            },
+        )
+    }
 
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         item {
             SectionCard(title = "Trend + Zone + Entry") {
-                Hint("Every zone strategy below trades with the 1h trend, waits for price to reach its zone, then enters on your trigger. Tight stop just beyond the entry candle.")
-                Text("Entry chart", fontSize = 12.sp, color = TextMid)
-                ChoiceChips(listOf(15, 5), st.tzeTfMin, { "${it}m" }) { v -> Radar.settings.update { it.copy(tzeTfMin = v) } }
+                Hint("Every zone strategy below trades with the ${opts.trendTf.label} trend, waits for price to reach its zone on the ${opts.entryTf.label} chart, then enters on your trigger. Tight stop just beyond the entry candle.")
+                Text("What timeframe do you read the trend on?", fontSize = 12.sp, color = TextMid)
+                ChoiceChips(Strategies.TREND_TFS, opts.trendTf, { it.label }) { v ->
+                    val ok = Strategies.entryTfsFor(v)
+                    val e = if (opts.entryTf in ok) opts.entryTf else ok.last()
+                    Radar.settings.update { it.copy(tzeTrendTfMin = v.minutes, tzeTfMin = e.minutes) }
+                }
+                Text("What timeframe do you enter on?", fontSize = 12.sp, color = TextMid)
+                ChoiceChips(Strategies.entryTfsFor(opts.trendTf), opts.entryTf, { it.label }) { v -> Radar.settings.update { it.copy(tzeTfMin = v.minutes) } }
+                if (opts.trendTf == Timeframe.H1 && opts.entryTf == Timeframe.M15) Hint("Default: 1h trend, 15m entry.")
                 Text("Entry trigger", fontSize = 12.sp, color = TextMid)
                 ChoiceChips(EntryTrigger.entries, st.tzeEntry, { if (it == EntryTrigger.CANDLE) "Candlestick" else "Stochastic 8,3,3" }) { v -> Radar.settings.update { it.copy(tzeEntry = v) } }
-                Text("1h trend", fontSize = 12.sp, color = TextMid)
+                Text("How the ${opts.trendTf.label} trend is read", fontSize = 12.sp, color = TextMid)
                 ChoiceChips(TrendMode.entries, st.tzeTrend, { it.label }) { v -> Radar.settings.update { it.copy(tzeTrend = v) } }
                 Hint(st.tzeTrend.blurb.replaceFirstChar { it.uppercase() } + ".")
                 Text("Target", fontSize = 12.sp, color = TextMid)

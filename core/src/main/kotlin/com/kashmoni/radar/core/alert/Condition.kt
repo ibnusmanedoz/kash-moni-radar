@@ -67,6 +67,9 @@ interface StructureExits {
  */
 @Serializable
 sealed class Condition {
+    /** v1.18 — higher timeframes (minutes) this condition reads; the engines attach those candles. */
+    open fun higherTimeframes(): Set<Int> = emptySet()
+
     abstract fun signal(s: CandleSeries): BooleanArray
 
     /** Plain-English description, e.g. "RSI(14) crosses below 30". */
@@ -532,10 +535,21 @@ sealed class Condition {
         val slow: Int = 50,
         val kind: MaKind = MaKind.EMA,
     ) : Condition() {
+        override fun higherTimeframes() = setOf(htfMinutes)
         override fun signal(s: CandleSeries): BooleanArray {
             val n = s.size
             val out = BooleanArray(n)
             if (n == 0) return out
+            if (htfMinutes > s.timeframeMinutes) {
+                val b = HtfBars.build(s, htfMinutes)
+                val f = ma(b.c, fast, kind)
+                val sl = ma(b.c, slow, kind)
+                for (i in 0 until n) {
+                    val d = b.done[i]
+                    if (d >= 0 && Series.defined(f[d]) && Series.defined(sl[d])) out[i] = if (up) f[d] > sl[d] else f[d] < sl[d]
+                }
+                return out
+            }
             if (htfMinutes <= s.timeframeMinutes) {
                 val f = ma(s.closes, fast, kind)
                 val sl = ma(s.closes, slow, kind)

@@ -275,6 +275,7 @@ object Strategies {
      * the app from Settings. One strategy per zone is generated from them.
      */
     data class TzeOptions(
+        val trendTf: Timeframe = Timeframe.H1,
         val entryTf: Timeframe = Timeframe.M15,
         val entry: EntryTrigger = EntryTrigger.CANDLE,
         val trend: TrendMode = TrendMode.STRUCTURE_EMA,
@@ -287,13 +288,13 @@ object Strategies {
     fun tzeId(zone: ZoneType) = "tze-" + zone.id
 
     fun tze(zone: ZoneType, o: TzeOptions = tzeOptions): StrategyDef {
-        fun cond(side: Side) = TrendZoneEntry(side = side, zone = zone, entry = o.entry, trend = o.trend, target = o.target)
+        fun cond(side: Side) = TrendZoneEntry(side = side, zone = zone, entry = o.entry, trend = o.trend, target = o.target, htfMinutes = o.trendTf.minutes)
         val entryWord = if (o.entry == EntryTrigger.CANDLE) "a reversal candle" else "a Stochastic (8,3,3) cross"
         return StrategyDef(
             id = tzeId(zone), name = "Trend + ${zone.label}",
-            summary = "1h trend (${o.trend.label.lowercase()}), then on ${o.entryTf.label}: ${zone.blurb}, entered on $entryWord.",
+            summary = "${o.trendTf.label} trend (${o.trend.label.lowercase()}), then on ${o.entryTf.label}: ${zone.blurb}, entered on $entryWord.",
             markets = setOf(MarketClass.FOREX, MarketClass.METALS, MarketClass.INDICES, MarketClass.CRYPTO_FUT, MarketClass.SYNTHETICS),
-            entryTf = listOf(o.entryTf), trendTf = Timeframe.H1,
+            entryTf = listOf(o.entryTf), trendTf = o.trendTf,
             likes = TREND + HTF + setOf("normal", "london", "ny"), avoids = setOf("ranging"),
             long = listOf(cond(Side.BULLISH)), short = listOf(cond(Side.BEARISH)),
             maxBars = 48,
@@ -310,4 +311,18 @@ object Strategies {
         get() = all.filter { !it.retired }.sortedBy { if (it.id.startsWith("tze-")) 0 else 1 }   // the family first
 
     fun byId(id: String): StrategyDef? = all.firstOrNull { it.id == id }
+
+    /** Trend / entry timeframe pairs the app offers: the trend chart must be bigger, at most 60× the entry chart. */
+    val TREND_TFS = listOf(Timeframe.M5, Timeframe.M15, Timeframe.M30, Timeframe.H1, Timeframe.H4, Timeframe.D1)
+    val ENTRY_TFS = listOf(Timeframe.M1, Timeframe.M5, Timeframe.M15, Timeframe.M30, Timeframe.H1)
+    /** Options from saved settings; an impossible pair keeps the trend and picks the nearest entry chart. */
+    fun tzeOptionsOf(trendMin: Int, entryMin: Int, entry: EntryTrigger, trend: TrendMode, target: TargetMode): TzeOptions {
+        val t = TREND_TFS.firstOrNull { it.minutes == trendMin } ?: Timeframe.H1
+        val ok = entryTfsFor(t)
+        val e = ok.firstOrNull { it.minutes == entryMin } ?: ok.minByOrNull { kotlin.math.abs(it.minutes - entryMin) } ?: Timeframe.M15
+        return TzeOptions(trendTf = t, entryTf = e, entry = entry, trend = trend, target = target)
+    }
+
+    fun entryTfsFor(trend: Timeframe): List<Timeframe> =
+        ENTRY_TFS.filter { it.minutes < trend.minutes && trend.minutes / it.minutes <= 60 && trend.minutes % it.minutes == 0 }
 }

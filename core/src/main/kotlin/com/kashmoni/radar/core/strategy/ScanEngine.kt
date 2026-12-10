@@ -21,6 +21,14 @@ data class SeriesBag(
     val at: Long = 0,
 ) {
     operator fun get(minutes: Int): CandleSeries? = byTf[minutes]
+
+    /** The strategy's entry chart with the higher-timeframe candles its rules read attached. */
+    fun entryFor(s: StrategyDef): CandleSeries? {
+        val tf = s.entryTf.first().minutes
+        val entry = byTf[tf] ?: return null
+        val wanted = (s.long + s.short).flatMap { it.higherTimeframes() }.filter { it > tf }.toSet()
+        return entry.withHigher(wanted.mapNotNull { m -> byTf[m]?.let { m to it } }.toMap())
+    }
 }
 
 /**
@@ -212,7 +220,15 @@ object ScanEngine {
 
     /** The trend timeframes the same strategies need (a shorter history is enough). */
     fun trendTimeframes(strategies: List<StrategyDef>): Set<Int> =
-        strategies.map { it.trendTf.minutes }.toSet()
+        strategies.map { it.trendTf.minutes }.toSet() +
+            strategies.flatMap { s -> (s.long + s.short).flatMap { it.higherTimeframes() } }.toSet()
+
+    /** v1.18 — trend candles needed so a backtest of [bars] entry candles has the trend for all of them. */
+    fun trendBarsFor(strategies: List<StrategyDef>, trendTf: Int, bars: Int): Int {
+        val entry = strategies.filter { s -> s.trendTf.minutes == trendTf || (s.long + s.short).any { trendTf in it.higherTimeframes() } }
+            .map { it.entryTf.first().minutes }.minOrNull() ?: return TREND_BARS
+        return maxOf(TREND_BARS, bars * entry / trendTf + 120).coerceAtMost(5000)
+    }
 
     /**
      * One symbol, many strategies: read the market state, backtest every legal direction through the
@@ -228,7 +244,7 @@ object ScanEngine {
         val out = ArrayList<Candidate>()
         for (s in strategies) {
             if (!Direction.entries.any { d -> Ranker.isLegal(s, instrument, d, null) }) continue
-            val entry = bag[s.entryTf.first().minutes] ?: continue
+            val entry = bag.entryFor(s) ?: continue
             if (entry.size < 60) continue
             val trend = bag[s.trendTf.minutes]
             val state = MarketReader.read(entry, trend, bag.btc4h) ?: continue
@@ -273,7 +289,7 @@ object ScanEngine {
         bars: Int = DEFAULT_BARS,
     ): ScanRow? {
         val tf = strategy.entryTf.first()
-        val entry = bag[tf.minutes] ?: return null
+        val entry = bag.entryFor(strategy) ?: return null
         if (entry.size < 60) return null
         val state = MarketReader.read(entry, bag[strategy.trendTf.minutes], bag.btc4h) ?: return null
         if (!Direction.entries.any { Ranker.isLegal(strategy, instrument, it, state) }) return null

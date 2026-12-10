@@ -132,7 +132,10 @@ class AlertEngine(
         _status.value = _status.value.copy(lastCheckAt = nowSec, watching = active.size)
     }
 
-    private suspend fun runRule(rule: AlertRule, instrument: Instrument, series: CandleSeries, nowSec: Long) {
+    private suspend fun runRule(rule: AlertRule, instrument: Instrument, entrySeries: CandleSeries, nowSec: Long) {
+        // v1.18: rules that read a trend timeframe get its real candles attached
+        val higherTfs = (rule.conditions + rule.step2).flatMap { it.higherTimeframes() }.filter { it > rule.timeframeMin }.toSet()
+        val series = entrySeries.withHigher(higherTfs.mapNotNull { m -> fetchOrNull(instrument, m, 60)?.let { m to it } }.toMap())
         val others = HashMap<Int, CandleSeries>()
         for (tf2 in rule.confirm.map { it.timeframeMin }.distinct()) {
             fetchOrNull(instrument, tf2, 60)?.let { others[tf2] = it }

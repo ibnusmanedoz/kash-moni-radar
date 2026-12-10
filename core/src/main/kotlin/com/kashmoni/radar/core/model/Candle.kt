@@ -55,7 +55,17 @@ class CandleSeries(
     val symbol: String,
     val timeframeMinutes: Int,
     val candles: List<Candle>,
+    /**
+     * v1.18 — real candles of higher timeframes (minutes → series) that conditions reading a trend
+     * timeframe use instead of rebuilding it from these candles. Empty = rebuild (always works, but
+     * needs many more of these candles for a big gap such as 1h over 1m).
+     */
+    val higher: Map<Int, CandleSeries> = emptyMap(),
 ) {
+    /** The same candles with [extra] higher-timeframe series attached. */
+    fun withHigher(extra: Map<Int, CandleSeries>): CandleSeries =
+        if (extra.isEmpty()) this else CandleSeries(symbol, timeframeMinutes, candles, higher + extra)
+
     val size: Int get() = candles.size
     val isEmpty: Boolean get() = candles.isEmpty()
 
@@ -69,5 +79,5 @@ class CandleSeries(
 
     /** Bars after dropping the still-forming last one — what a "candle close" alert evaluates on. */
     fun closedOnly(): CandleSeries =
-        if (candles.isEmpty()) this else CandleSeries(symbol, timeframeMinutes, candles.dropLast(1))
+        if (candles.isEmpty()) this else CandleSeries(symbol, timeframeMinutes, candles.dropLast(1), higher)
 }

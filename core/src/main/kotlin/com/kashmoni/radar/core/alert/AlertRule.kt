@@ -61,6 +61,10 @@ data class AppSettings(
     val backtestBars: Int = 2000,
     /** v1.17 — Trend + Zone + Entry: entry timeframe (15 or 5 minutes), trigger, trend reading, target. */
     val tzeTfMin: Int = 15,
+    /** v1.18 — trend chart for Trend + Zone + Entry (minutes); 1h by default. */
+    val tzeTrendTfMin: Int = 60,
+    /** v1.18 — the first-time "which timeframes do you trade?" question has been answered. */
+    val tzeAsked: Boolean = false,
     val tzeEntry: EntryTrigger = EntryTrigger.CANDLE,
     val tzeTrend: TrendMode = TrendMode.STRUCTURE_EMA,
     val tzeTarget: TargetMode = TargetMode.FIXED_2R,
@@ -217,7 +221,7 @@ object AlertEvaluator {
      */
     fun closedBars(series: CandleSeries, nowSec: Long): CandleSeries {
         val tf = series.timeframeMinutes * 60L
-        return CandleSeries(series.symbol, series.timeframeMinutes, series.candles.filter { it.timeSec + tf <= nowSec })
+        return CandleSeries(series.symbol, series.timeframeMinutes, series.candles.filter { it.timeSec + tf <= nowSec }, series.higher)
     }
 
     /**
