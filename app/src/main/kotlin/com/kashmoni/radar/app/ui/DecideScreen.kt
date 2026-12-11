@@ -120,23 +120,34 @@ private suspend fun analyse(instrument: Instrument, progress: (String) -> Unit):
     return DecideState.Done(instrument, header, headerTf, candidates, problems, loaded.at)
 }
 
-fun alertFromStrategy(c: Candidate, symbol: String): AlertRule {
-    val s = c.strategy
-    return AlertRule(
-        id = UUID.randomUUID().toString(),
-        name = "${s.name} · ${c.direction.label.lowercase()}",
-        symbol = symbol,
-        timeframeMin = s.entryTf.first().minutes,
-        conditions = s.conditions(c.direction),
-        match = Match.ALL,
-        trigger = Trigger.ON_CLOSE,
-        repeat = true,
-        cooldownMin = s.trendTf.minutes,          // SPEC: mute for one trend-timeframe candle after a fire
-        direction = if (c.direction == Direction.LONG) com.kashmoni.radar.core.alert.AlertDirection.BUY else com.kashmoni.radar.core.alert.AlertDirection.SELL,
-        createdAt = System.currentTimeMillis() / 1000,
-        strategyId = s.id,                        // M7: fires with this strategy's own levels
-    )
-}
+/**
+ * v2.2 — the alert a strategy makes, built without a live candidate so a bulk action can create it
+ * for a whole watchlist. Same shape as the scanner's one-tap alert: recurring, on the strategy's own
+ * timeframe, muted for one trend candle after a fire, and wired to the strategy's own levels.
+ * [id] is stable so tapping a bulk action twice replaces its rules instead of piling up duplicates.
+ */
+fun strategyAlertRule(
+    symbol: String,
+    strategy: StrategyDef,
+    direction: Direction,
+    id: String = UUID.randomUUID().toString(),
+): AlertRule = AlertRule(
+    id = id,
+    name = "${strategy.name} · ${direction.label.lowercase()} · $symbol",
+    symbol = symbol,
+    timeframeMin = strategy.entryTf.first().minutes,
+    conditions = strategy.conditions(direction),
+    match = Match.ALL,
+    trigger = Trigger.ON_CLOSE,
+    repeat = true,
+    cooldownMin = strategy.trendTf.minutes,       // SPEC: mute for one trend-timeframe candle after a fire
+    direction = if (direction == Direction.LONG) com.kashmoni.radar.core.alert.AlertDirection.BUY else com.kashmoni.radar.core.alert.AlertDirection.SELL,
+    createdAt = System.currentTimeMillis() / 1000,
+    strategyId = strategy.id,                     // M7: fires with this strategy's own levels
+)
+
+fun alertFromStrategy(c: Candidate, symbol: String): AlertRule =
+    strategyAlertRule(symbol = symbol, strategy = c.strategy, direction = c.direction)
 
 @Composable
 fun DecideScreen(onSetAlert: (AlertRule) -> Unit, onPlan: (PlanSeed) -> Unit = {}) {
@@ -221,7 +232,7 @@ fun DecideScreen(onSetAlert: (AlertRule) -> Unit, onPlan: (PlanSeed) -> Unit = {
                     defaultCadence = st.headerTf.minutes,
                     picksNow = recommendations.size,
                 )
-                BasketWatchCard()
+                BasketAlertCard()
                 if (heldBack.isNotEmpty()) {
                     TextButton(onClick = { showAll = !showAll }) {
                         Text(if (showAll) "Hide the ${heldBack.size} setups not recommended" else "Show ${heldBack.size} more setups (not recommended)")

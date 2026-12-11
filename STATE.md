@@ -16,6 +16,7 @@ Repo: github.com/ibnusmanedoz/kash-moni-radar (public). Local clone on the phone
 - Never write to `/tmp` on Termux; use repo-local log files (they are gitignored via `*.log`).
 
 ## Version
+- 2.2.1 / versionCode 36 (2026-12-11) — basket one-tap alerts (52 rules).
 - 2.2.0 / versionCode 35 (2026-12-11) — trend basket + Bybit gold/silver feed + measured 4h
   Donchian exits. CI green, APK on the rolling `latest` release.
 - 2.1.0 / versionCode 34 (2026-12-11). **Live**: CI run 86 green, APK 7,739,572 B on the rolling
@@ -26,6 +27,12 @@ Repo: github.com/ibnusmanedoz/kash-moni-radar (public). Local clone on the phone
   (backup `/root/radar.env.bak-*`). Deploy = `ssh vps bash /opt/radar/dist/update.sh`.
 
 ## Recent changes (newest first)
+- 2026-12-11 — **v2.2.1: the basket creates real alerts.** `strategyAlertRule()` (DecideScreen.kt)
+  builds the same rule the scanner offers (ON_CLOSE, repeat, cooldown = trendTf, strategy levels)
+  without a Candidate; `alertFromStrategy` now delegates to it. `BasketWatchCard` → `BasketAlertCard`
+  (WatchUi.kt): creates 52 rules (26 basket markets × LONG/SHORT, ids `basket-h4-donchian-<sym>-L|S`
+  so taps are idempotent), shows a "Remove all 52" button once they exist, and adds every market to
+  the watchlist. App module verified by CI only.
 - 2026-12-11 — **v2.2.0: the trend basket.** `Instruments`: new `FeedId.BYBIT`, `metalPerp()` and 16
   new catalogue entries — Bybit's `XAUUSDT.P` / `XAGUSDT.P` / `XAUTUSDT.P` (MarketClass.METALS, fed
   by Bybit) plus 13 crypto perps (DOT, LTC, ATOM, NEAR, AAVE, ENA, ALGO, UMA, STRK, HYPE, ZEC,

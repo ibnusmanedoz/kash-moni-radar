@@ -10,6 +10,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -25,6 +26,7 @@ import com.kashmoni.radar.app.ui.theme.DangerRed
 import com.kashmoni.radar.app.ui.theme.OkGreen
 import com.kashmoni.radar.app.ui.theme.SignalTeal
 import com.kashmoni.radar.app.ui.theme.TextMid
+import com.kashmoni.radar.app.ui.theme.WarnAmber
 import com.kashmoni.radar.core.alert.AlertDirection
 import com.kashmoni.radar.core.alert.AlertRule
 import com.kashmoni.radar.core.alert.StrategyWatch
@@ -32,6 +34,7 @@ import com.kashmoni.radar.core.alert.Trigger
 import com.kashmoni.radar.core.alert.WatchLevel
 import com.kashmoni.radar.core.market.Instruments
 import com.kashmoni.radar.core.market.Timeframe
+import com.kashmoni.radar.core.strategy.Direction
 import com.kashmoni.radar.core.strategy.Strategies
 import com.kashmoni.radar.core.strategy.StrategyDef
 import java.util.UUID
@@ -152,43 +155,60 @@ fun WatchCard(
 }
 
 /**
- * v2.2 — "watch the whole trend basket" in one tap: one strategy watch per basket market, saved with
- * a stable rule id so a second tap replaces rather than duplicates. 26 markets checked on every 4h
- * close is 26 fetches per four hours; every rule shows up in Alerts and can be switched off there.
+ * v2.2 — the whole trend basket in one tap: create the strategy's real alerts on the 26 markets it
+ * was measured on, long and short (52 rules, stable ids, so a second tap replaces rather than
+ * duplicates). Unlike a strategy watch — which only says "this set-up is available now" — these are
+ * entry alerts that fire with the strategy's own stop and 5R target attached.
  */
 @Composable
-fun BasketWatchCard(strategyId: String = "h4-donchian") {
+fun BasketAlertCard(strategyId: String = "h4-donchian") {
     val strategy = Strategies.byId(strategyId) ?: return
     val symbols = remember { Instruments.trendBasket.filter { Instruments.resolve(it) != null } }
-    var saved by remember { mutableStateOf(0) }
-    SectionCard(title = "Watch the trend basket", accent = SignalTeal) {
+    val rules by Radar.alerts.rules.collectAsState()
+    val prefix = "basket-$strategyId-"
+    val mine = rules.count { it.id.startsWith(prefix) }
+    val want = symbols.size * 2
+    SectionCard(title = "Trade the trend basket", accent = SignalTeal) {
         Text(
-            "The ${symbols.size} markets the ${strategy.name} edge was measured on: 23 crypto perpetuals " +
-                "plus Bybit's gold and silver perps, which trade around the clock, weekends included.",
+            "${strategy.name} on the ${symbols.size} markets it was measured on — long and short, " +
+                "$want alerts in all. 23 crypto perpetuals plus Bybit's gold and silver perps, which " +
+                "trade around the clock.",
             fontSize = 13.sp,
             lineHeight = 18.sp,
         )
-        Button(
-            onClick = {
+        Hint(
+            "Measured: ~17 signals a week across the basket, about 1 win in 5, each one 5R when it " +
+                "works — the wins are rare and large, so the losing runs are long. Every alert checks " +
+                "on the 4h close only, rings once per direction per day, and arrives with the " +
+                "strategy's own stop and target attached.",
+        )
+        if (mine >= want) {
+            Text("$want alerts are on · every market, long and short", fontSize = 12.sp, color = OkGreen)
+            TextButton(onClick = {
+                rules.filter { it.id.startsWith(prefix) }.forEach { Radar.alerts.delete(it.id) }
+                Radar.engine.reset()
+            }) { Text("Remove all $want basket alerts", color = WarnAmber) }
+        } else {
+            Button(onClick = {
                 symbols.forEach { sym ->
-                    Radar.alerts.upsert(
-                        strategyWatchRule(
-                            symbol = sym,
-                            strategy = strategy,
-                            level = WatchLevel.FIT_NOW,
-                            cadenceMin = 240,
-                            id = "basket-${strategy.id}-$sym",
-                        ),
-                    )
+                    Direction.entries.forEach { d ->
+                        Radar.alerts.upsert(
+                            strategyAlertRule(
+                                symbol = sym,
+                                strategy = strategy,
+                                direction = d,
+                                id = "$prefix$sym-" + if (d == Direction.LONG) "L" else "S",
+                            ),
+                        )
+                    }
                     Radar.addToWatchlist(sym)
                 }
                 Radar.engine.reset()
-                saved = symbols.size
-            },
-        ) {
-            Text(if (saved > 0) "Watching ${saved} markets" else "Watch ${strategy.name} on all ${symbols.size}")
+            }) {
+                Text(if (mine > 0) "Create the missing ${want - mine} alerts" else "Create $want alerts (${symbols.size} markets × long/short)")
+            }
+            Hint("They appear in Alerts like any other rule — switch off or delete the markets you don't want.")
         }
-        Hint("It speaks once per market, then stops. Manage them in Alerts — switch off the ones you don't want.")
     }
 }
 
