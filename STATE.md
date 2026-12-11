@@ -54,6 +54,12 @@ Repo: github.com/ibnusmanedoz/kash-moni-radar (public). Local clone on the phone
   LONG/SHORT condition list) and per-pane legends, dashed levels and trigger dots. `docs/GUIDE.md`
   gained section 18 (chart + picker); the old section 18 renumbered to 19. Also fixed a missing
   `PlotLine` import caught by a local symbol audit (`:app` is CI-only, so the audit matters).
+  **Shipped 2026-12-11: commit ad85588, CI run 48814884573 green** (`:core:test`, `:server:test`,
+  `:app:assembleRelease`, `:app:bundleRelease`). APK 7,837,876 B (sha256 153b3e8e…) published to the
+  rolling `latest` release and copied to the phone as `~/storage/downloads/KashMoniRadar-2.4.0.apk`
+  (manifest string pool reads 2.4.0, media-scanned). Server `ssh vps 'bash /opt/radar/dist/update.sh'`
+  → "Radar server updated to ad85588", `radar.service` active, log: "Radar server on 127.0.0.1:8787 ·
+  bot @KashMoniRadarBot · 1 users". Docs: GUIDE §18 + FAQ rebuilt into the 27-page manual PDF.
 - 2026-12-11 — **v2.3.1: two fixes found while exercising `/v1/candles` live.** (1) `ui/ChartScreen.kt`
   kept its bar cache keyed by timeframe only, so after switching market the chart drew the PREVIOUS
   market's candles and the selected strategy's levels could be measured on them; now a file-private
