@@ -14,6 +14,7 @@ import kotlin.concurrent.thread
  *   RADAR_BETA          1 = everyone gets Pro (before the app is on Google Play)
  *   RADAR_PLAY_SA       path to a Google Play service-account key → subscriptions are verified
  *   RADAR_PACKAGE       app package for Play checks (default com.kashmoni.radar)
+ *   RADAR_PRO_USERS     comma-separated install ids that are always Pro (owner, testers)
  */
 fun main() {
     val env = System.getenv()
@@ -30,7 +31,9 @@ fun main() {
     val bot = Bot(token, botName, users)
     val market = MarketData(minCacheSec = 20)
     val news = NewsFeed(File(data, "news.json"))
-    val runner = Runner(users, bot, market, news, beta)
+    // owner / testers: always Pro, also after the beta ends (ids from Settings → Server alerts)
+    val alwaysPro = env["RADAR_PRO_USERS"].orEmpty().split(",").map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+    val runner = Runner(users, bot, market, news, beta, alwaysPro)
     Api(users, runner, bot, verifier, beta).start(port)
 
     thread(name = "telegram", isDaemon = true) { bot.pollForever() }

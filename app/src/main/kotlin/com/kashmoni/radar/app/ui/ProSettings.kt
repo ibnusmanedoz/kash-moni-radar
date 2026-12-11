@@ -137,6 +137,12 @@ fun ServerAlertsCard() {
                 OutlinedButton(onClick = { scope.launch { note = Radar.testServer() } }) { Text("Send a test to Telegram") }
             }
             note?.let { Text(it, fontSize = 12.sp, color = WarnAmber) }
+            if (st.serverUserId.isNotBlank()) {
+                // the id the server owner lists in RADAR_PRO_USERS to give this install Pro for good
+                androidx.compose.foundation.text.selection.SelectionContainer {
+                    Text("Your ID: ${st.serverUserId}", fontSize = 12.sp, color = TextMid)
+                }
+            }
             Radar.serverError?.let { if (st.serverToken.isNotBlank()) Text("Last error: $it", fontSize = 11.sp, color = TextMid) }
             TextButton(onClick = { showAddress = !showAddress }) { Text(if (showAddress) "Hide server address" else "Server address") }
             if (showAddress) {

@@ -123,7 +123,7 @@ class Api(
             PlayVerifier.Result(body.purchaseToken.isNotBlank(), 0, "trusted (server has no Play access yet)")
         }
         users.update(u.id) { it.copy(pro = r.entitled, proUntil = r.untilSec, purchaseToken = body.purchaseToken) }
-        reply(ex, 200, RadarJson.encodeToString(ProReply.serializer(), ProReply(r.entitled || beta, r.untilSec, r.state)))
+        reply(ex, 200, RadarJson.encodeToString(ProReply.serializer(), ProReply(runner.isPro(users.get(u.id)!!), r.untilSec, r.state)))
     }
 
     private fun active(ex: HttpExchange, u: User) {

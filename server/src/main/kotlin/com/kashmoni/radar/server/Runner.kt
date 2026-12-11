@@ -29,6 +29,8 @@ class Runner(
     private val market: MarketData,
     private val news: NewsFeed?,
     private val beta: Boolean,
+    /** Installs that are always Pro (the owner, testers): RADAR_PRO_USERS=id1,id2 */
+    private val alwaysPro: Set<String> = emptySet(),
 ) {
     class Slot(val alerts: AlertStore, val log: FireLogStore, val settings: SettingsStore, val engine: AlertEngine) {
         @Volatile var lastCheck: Long = 0
@@ -38,7 +40,8 @@ class Runner(
     private val slots = ConcurrentHashMap<String, Slot>()
     @Volatile var lastLoopAt: Long = 0
 
-    fun isPro(u: User, now: Long = nowSec()): Boolean = beta || (u.pro && (u.proUntil == 0L || u.proUntil > now))
+    fun isPro(u: User, now: Long = nowSec()): Boolean =
+        beta || u.id in alwaysPro || (u.pro && (u.proUntil == 0L || u.proUntil > now))
     fun eligible(u: User): Boolean = isPro(u) && u.active && u.telegramChatId != null
 
     fun slot(userId: String): Slot = slots.getOrPut(userId) {
