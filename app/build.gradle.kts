@@ -23,8 +23,8 @@ android {
         applicationId = "com.kashmoni.radar"
         minSdk = 26
         targetSdk = 36
-        versionCode = 36
-        versionName = "2.2.1"
+        versionCode = 37
+        versionName = "2.3.0"
         resourceConfigurations += listOf("en")
     }
 
