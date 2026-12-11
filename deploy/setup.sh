@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Kash Moni Radar server — one-time setup on Ubuntu 24.04 (run as root, from this folder).
 #   - Java 17 (headless), Caddy (automatic HTTPS), fail2ban (blocks repeated SSH login attempts)
-#   - user "radar", data in /var/lib/radar, systemd service capped at 300 MB RAM
+#   - user "radar", data in /var/lib/radar, systemd service capped at 350 MB RAM
 #   - HTTPS on https://<your-ip-with-dashes>.sslip.io (free name that points at this server)
 # Safe to run again. Does NOT change how you log in over SSH.
 set -euo pipefail
