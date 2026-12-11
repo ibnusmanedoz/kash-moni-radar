@@ -51,8 +51,11 @@ Repo: github.com/ibnusmanedoz/kash-moni-radar (public). Local clone on the phone
 - The app module has no local compile check; watch the CI run after every push.
 
 ## Next steps / pending
-- Edge-scan idea still untested: only take the strongest 2–3 breakouts per week (cross-sectional
-  selection by trend strength) — see `~/KashMoniProjects/_logs/edgescan/CONCLUSION.md` round 2.
+- Edge scan is closed (3 rounds, `~/KashMoniProjects/_logs/edgescan/CONCLUSION.md`): fixed 5R beats
+  trailing exits, pyramiding is a wash, and picking only the strongest breakouts per week is clearly
+  worse (−0.17R vs +0.15R) — take every signal. Nothing further planned unless the user asks.
+- v2.2.0 APK verified and copied to the phone: `~/storage/downloads/KashMoniRadar-2.2.0.apk`
+  (7,755,952 B, versionName 2.2.0 read out of the manifest string pool).
 - USER: in Play Console remove the `radar_pro_monthly` subscription + IAP declaration and decide
   what to do about existing subscribers (cancel / refund).
 - USER: move `GITHUB_TOKEN` out of `~/.bashrc` into `~/.kashmoni/secrets.env`.
