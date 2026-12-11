@@ -32,6 +32,18 @@ import com.kashmoni.radar.core.market.Timeframe
 fun GettingReady() {
     val list by Radar.engine.upcoming.collectAsState()
     if (list.isEmpty()) return
+    val pro by Radar.isPro.collectAsState()
+    if (!pro) {
+        // v2.0 free plan: say that setups are forming, show what with Pro
+        SectionCard(title = "🔒 ${list.size} market${if (list.size == 1) "" else "s"} getting ready", accent = WarnAmber) {
+            Text(
+                "One step from an alert: ${list.joinToString(" · ") { it.symbol }}. See which steps are done and what it's waiting for with Radar Pro.",
+                fontSize = 13.sp,
+                modifier = Modifier.clickable { Radar.requirePro("\"Getting ready\"") },
+            )
+        }
+        return
+    }
     var open by rememberSaveable { mutableStateOf(true) }
     var chartOf by remember { mutableStateOf<String?>(null) }
     chartOf?.let { id ->

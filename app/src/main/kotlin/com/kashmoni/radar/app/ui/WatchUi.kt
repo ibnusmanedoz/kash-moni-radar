@@ -120,7 +120,8 @@ fun WatchCard(
         )
         Button(
             onClick = {
-                val rule = strategyWatchRule(symbol, strategy, level, cadence)
+                val wanted = strategyWatchRule(symbol, strategy, level, cadence)
+                val rule = if (!Radar.canEnableAnother(wanted.id)) wanted.copy(enabled = false) else wanted
                 Radar.alerts.upsert(rule)
                 Radar.addToWatchlist(rule.symbol)
                 savedAt = formatClock(rule.createdAt)
@@ -162,7 +163,8 @@ fun WatchButton(
     TextButton(
         enabled = !done,
         onClick = {
-            Radar.alerts.upsert(strategyWatchRule(symbol, strategy, level, cadenceMin ?: strategy.entryTf.first().minutes))
+            val wanted = strategyWatchRule(symbol, strategy, level, cadenceMin ?: strategy.entryTf.first().minutes)
+            Radar.alerts.upsert(if (!Radar.canEnableAnother(wanted.id)) wanted.copy(enabled = false) else wanted)
             Radar.addToWatchlist(symbol)
             done = true
         },
@@ -191,7 +193,8 @@ fun WatchDialog(rule: AlertRule, onDismiss: () -> Unit) {
     var on by remember(rule.id) { mutableStateOf(rule.enabled) }
     var confirmDelete by remember(rule.id) { mutableStateOf(false) }
 
-    fun save(updated: AlertRule) {
+    fun save(wanted: AlertRule) {
+        val updated = if (wanted.enabled && !rule.enabled && !Radar.canEnableAnother(wanted.id)) wanted.copy(enabled = false) else wanted
         Radar.alerts.upsert(updated)
         Radar.engine.reset()
         onDismiss()

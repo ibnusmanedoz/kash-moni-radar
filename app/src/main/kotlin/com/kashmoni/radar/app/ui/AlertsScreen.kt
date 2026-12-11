@@ -58,6 +58,11 @@ fun AlertsScreen(onEdit: (AlertRule) -> Unit, onNew: () -> Unit, onOpenSettings:
     var confirmDelete by remember { mutableStateOf<AlertRule?>(null) }
     var editWatch by remember { mutableStateOf<AlertRule?>(null) }
     val st by Radar.settings.settings.collectAsState()
+    val fires by Radar.log.events.collectAsState()
+    val score = remember(fires) {
+        com.kashmoni.radar.core.alert.Scoreboard.lines(fires, System.currentTimeMillis() / 1000 - 30 * 86_400L).associateBy { it.name }
+    }
+    val serverMode = Radar.serverRunsAlerts()
     AlertSpeedQuestion()
 
     Column(Modifier.fillMaxSize()) {
@@ -66,7 +71,14 @@ fun AlertsScreen(onEdit: (AlertRule) -> Unit, onNew: () -> Unit, onOpenSettings:
         Modifier.fillMaxWidth().clickable { onOpenSettings() }.padding(horizontal = 16.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Pill(if (status.running) "● Watching" else "○ Off", if (status.running) OkGreen else TextMid)
+        Pill(
+            when {
+                serverMode -> "● Server"
+                status.running -> "● Watching"
+                else -> "○ Off"
+            },
+            if (serverMode || status.running) OkGreen else TextMid,
+        )
         Spacer(Modifier.width(8.dp))
         Text(
             when {
@@ -97,6 +109,7 @@ fun AlertsScreen(onEdit: (AlertRule) -> Unit, onNew: () -> Unit, onOpenSettings:
                 item { Spacer(Modifier.height(4.dp)) }
                 item { NewsStrip(onOpen = onNews) }
                 item { GettingReady() }
+                if (score.isNotEmpty()) item { ScoreboardCard(score.values.toList()) }
                 items(rules, key = { it.id }) { rule ->
                     // A strategy watch has no conditions to edit, so it opens its own small dialog
                     // instead of the condition builder (SPEC §17.2).
@@ -114,6 +127,7 @@ fun AlertsScreen(onEdit: (AlertRule) -> Unit, onNew: () -> Unit, onOpenSettings:
                             Switch(
                                 checked = rule.enabled,
                                 onCheckedChange = { on ->
+                                    if (on && !Radar.canEnableAnother(rule.id)) return@Switch
                                     Radar.alerts.setEnabled(rule.id, on)
                                     Radar.engine.reset()
                                     if (on) RadarService.start(context)
@@ -127,6 +141,9 @@ fun AlertsScreen(onEdit: (AlertRule) -> Unit, onNew: () -> Unit, onOpenSettings:
                                 "🔋 Checked every ${com.kashmoni.radar.core.market.Timeframe.of(floor).label} (battery setting), so it can be late",
                                 fontSize = 12.sp, color = WarnAmber,
                             )
+                        }
+                        score[rule.name]?.let { l ->
+                            Text("Scoreboard (30 days): " + com.kashmoni.radar.core.alert.Scoreboard.short(l), fontSize = 12.sp, color = TextMid)
                         }
                         ready.firstOrNull { it.ruleId == rule.id }?.let { u ->
                             Text("⏳ One step away · waiting for ${u.waiting}", fontSize = 12.sp, color = WarnAmber)
@@ -180,3 +197,25 @@ fun AlertsScreen(onEdit: (AlertRule) -> Unit, onNew: () -> Unit, onOpenSettings:
 
 /** True when an alert would be checked on the forming bar. */
 val AlertRule.isIntrabar: Boolean get() = trigger == Trigger.INTRABAR
+
+
+/**
+ * v2.0 — the scoreboard: what each alert's own plan did over the last 30 days (whether or not you
+ * took the trades), settled from the candles exactly like the backtests.
+ */
+@Composable
+private fun ScoreboardCard(lines: List<com.kashmoni.radar.core.alert.Scoreboard.Line>) {
+    val total = lines.sumOf { it.totalR }
+    val settled = lines.sumOf { it.settled }
+    SectionCard(title = "Scoreboard · last 30 days", accent = if (total >= 0) OkGreen else DangerRed) {
+        if (settled == 0) {
+            Text("Alerts with a stop and target are scored here once their trades play out.", fontSize = 12.sp, color = TextMid)
+        } else {
+            Text("All alerts: ${"%+.1f".format(total)}R over $settled settled trade${if (settled == 1) "" else "s"}", fontWeight = FontWeight.Medium)
+        }
+        for (l in lines.take(6)) {
+            Text("${l.name}: ${com.kashmoni.radar.core.alert.Scoreboard.short(l)}", fontSize = 12.sp)
+        }
+        Text("Each alert's own plan, taken or not — stop before target when a candle touches both, costs included.", fontSize = 11.sp, color = TextMid)
+    }
+}

@@ -17,6 +17,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -230,6 +231,11 @@ fun ChartSheet(
     markTime: Long? = null,
     onDismiss: () -> Unit,
 ) {
+    // v2.0: the setup chart is part of Pro
+    if (!Radar.isPro.collectAsState().value) {
+        LaunchedEffect(Unit) { Radar.requirePro("The setup chart"); onDismiss() }
+        return
+    }
     var chart by remember { mutableStateOf<SetupChart?>(null) }
     var problem by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(symbol, tfMin, conditions) {

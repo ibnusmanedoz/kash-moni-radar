@@ -60,6 +60,8 @@ import com.kashmoni.radar.app.ui.PlanSeed
 import com.kashmoni.radar.app.ui.PlanScreen
 import com.kashmoni.radar.app.ui.RadarTool
 import com.kashmoni.radar.app.ui.ScanScreen
+import com.kashmoni.radar.app.ui.Onboarding
+import com.kashmoni.radar.app.ui.ProSheet
 import com.kashmoni.radar.app.ui.SettingsScreen
 import com.kashmoni.radar.app.ui.StrategiesScreen
 import com.kashmoni.radar.app.ui.newAlert
@@ -76,6 +78,12 @@ class MainActivity : ComponentActivity() {
         setContent {
             KashMoniRadarTheme { RadarApp() }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // v2.0: renewals, cancellations and promo codes show up as soon as the app is opened
+        com.kashmoni.radar.app.billing.Billing.refresh()
     }
 }
 
@@ -116,6 +124,22 @@ fun RadarApp() {
         if (!Notifications.canNotify(context)) askNotifications()
         RadarService.start(context)
     }
+
+    // v2.0 — first run: notice + three questions. Existing users (who already have alerts) skip it.
+    val st by Radar.settings.settings.collectAsState()
+    if (!st.onboarded) {
+        if (Radar.alerts.rules.value.isNotEmpty()) {
+            LaunchedEffect(Unit) { Radar.settings.update { it.copy(onboarded = true) } }
+        } else {
+            Scaffold { padding ->
+                Box(Modifier.fillMaxSize().padding(padding)) { Onboarding(onDone = { tab = Tab.Strategies }) }
+            }
+            return
+        }
+    }
+    // v2.0 — the Pro sheet, whenever a free limit is reached
+    val paywall by Radar.paywall.collectAsState()
+    paywall?.let { reason -> ProSheet(reason, onDismiss = { Radar.closePaywall() }) }
 
     val current = editing
     if (current != null) {

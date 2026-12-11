@@ -120,6 +120,9 @@ fun SettingsScreen(onBack: () -> Unit, onAskNotifications: () -> Unit, onOpenToo
         ) {
             ScreenTitle("Settings")
 
+            ProCard()
+            ServerAlertsCard()
+
             SectionCard(title = "Monitoring", accent = if (status.running) OkGreen else TextMid) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
@@ -187,14 +190,12 @@ fun SettingsScreen(onBack: () -> Unit, onAskNotifications: () -> Unit, onOpenToo
                 }
             }
 
-            SectionCard(title = "About") {
-                KV("Version", appVersion(context))
-                Hint(
-                    "Alerts only — Radar never trades and never asks for keys. Prices: Binance, Bybit and OKX (crypto), " +
-                        "Deriv (forex, gold, silver, synthetics). Indicators use MT5's formulas and defaults. " +
-                        "Theme follows your phone's light/dark setting.",
-                )
-            }
+            AboutCard()
+            Hint(
+                "Alerts only — Radar never trades and never asks for keys. Prices: Binance, Bybit and OKX (crypto), " +
+                    "Deriv (forex, gold, silver, synthetics). Indicators use MT5's formulas and defaults. " +
+                    "Theme follows your phone's light/dark setting.",
+            )
             Spacer(Modifier.height(24.dp))
         }
     }

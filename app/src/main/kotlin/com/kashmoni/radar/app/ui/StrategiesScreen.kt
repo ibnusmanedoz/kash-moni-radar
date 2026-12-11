@@ -228,6 +228,7 @@ private fun StrategyDetail(s: StrategyDef, onBack: () -> Unit, onSetAlert: (Aler
 
     fun runBacktest() {
         val i = inst ?: return
+        if (!Radar.useBacktest()) return
         bt = BtState.Running
         scope.launch {
             bt = try {

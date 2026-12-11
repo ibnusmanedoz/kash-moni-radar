@@ -6,33 +6,18 @@ import com.kashmoni.radar.core.alert.FireEvent
 import com.kashmoni.radar.core.alert.RadarJson
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
-import kotlinx.serialization.Serializable
+import com.kashmoni.radar.core.server.ActiveBody
+import com.kashmoni.radar.core.server.MeReply
+import com.kashmoni.radar.core.server.OkReply
+import com.kashmoni.radar.core.server.ProBody
+import com.kashmoni.radar.core.server.ProReply
+import com.kashmoni.radar.core.server.RegisterReply
+import com.kashmoni.radar.core.server.SyncBody
+import com.kashmoni.radar.core.server.SyncReply
 import kotlinx.serialization.builtins.ListSerializer
 import java.net.InetSocketAddress
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
-
-@Serializable data class RegisterReply(val userId: String, val token: String, val linkUrl: String)
-
-@Serializable
-data class MeReply(
-    val userId: String,
-    val linked: Boolean,
-    val linkUrl: String,
-    val pro: Boolean,
-    val active: Boolean,
-    val alerts: Int,
-    val lastCheckAt: Long,
-    val beta: Boolean,
-    val proUntil: Long = 0,
-)
-
-@Serializable data class SyncBody(val rules: List<AlertRule>, val settings: AppSettings? = null)
-@Serializable data class SyncReply(val ok: Boolean, val alerts: Int, val running: Boolean)
-@Serializable data class ProBody(val purchaseToken: String, val productId: String = "")
-@Serializable data class ProReply(val pro: Boolean, val until: Long, val state: String)
-@Serializable data class ActiveBody(val active: Boolean)
-@Serializable data class OkReply(val ok: Boolean, val message: String = "")
 
 /**
  * The small JSON API the app talks to (behind Caddy's HTTPS on the server).
@@ -131,8 +116,9 @@ class Api(
 
     private fun pro(ex: HttpExchange, u: User) {
         val body = RadarJson.decodeFromString(ProBody.serializer(), read(ex))
-        val r = if (verifier != null) {
-            runCatching { verifier.verify(body.purchaseToken) }.getOrElse { PlayVerifier.Result(false, 0, "check failed: ${it.message}") }
+        val v = verifier
+        val r = if (v != null) {
+            runCatching { v.verify(body.purchaseToken) }.getOrElse { PlayVerifier.Result(false, 0, "check failed: ${it.message}") }
         } else {
             PlayVerifier.Result(body.purchaseToken.isNotBlank(), 0, "trusted (server has no Play access yet)")
         }

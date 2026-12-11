@@ -49,6 +49,25 @@ data class AppSettings(
      * Radar checks; fewer / bigger timeframes = less battery. null = not asked yet (match alerts).
      */
     val alertTfs: List<Int>? = null,
+    // ---- v2.0 ----
+    /** The first-run questions (markets, timeframes, notice) have been answered. */
+    val onboarded: Boolean = false,
+    /** Last known Pro state and its Play purchase token (so Pro works offline between checks). */
+    val proCached: Boolean = false,
+    val proToken: String = "",
+    /** Server alerts (Pro): server address, this install's access token and id. */
+    val serverUrl: String = "",
+    val serverToken: String = "",
+    val serverUserId: String = "",
+    /** Run my alerts on the server (Telegram delivery). */
+    val serverOn: Boolean = false,
+    /** Also keep checking alerts on this phone while the server runs them (uses battery). */
+    val phoneAlsoOn: Boolean = false,
+    /** Newest server fire already copied into the Journal (epoch seconds). */
+    val lastServerFire: Long = 0,
+    /** Free plan: backtests used today (day number since 1970, count). */
+    val backtestDay: Long = 0,
+    val backtestCount: Int = 0,
     /** Trade-plan calculator: account balance and risk per trade. */
     val balance: Double = 0.0,
     val riskPct: Double = 1.0,
@@ -205,6 +224,15 @@ data class FireEvent(
     val exitPrice: Double? = null,
     /** M7 — how it ended when it was settled from candles: "stop" / "target" / "time" / "open". */
     val settledHow: String? = null,
+    /**
+     * v2.0 scoreboard — what the alert's OWN plan did (whether or not you took it), settled from the
+     * candles after it fired: "target" / "stop" / "time", its R, and when. null = not settled yet.
+     */
+    val autoHow: String? = null,
+    val autoR: Double? = null,
+    val autoAt: Long = 0,
+    /** v2.0 — fired by the Radar server (Pro) rather than this phone. */
+    val fromServer: Boolean = false,
 )
 
 object AlertEvaluator {
