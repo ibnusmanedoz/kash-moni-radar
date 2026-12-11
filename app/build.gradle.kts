@@ -23,8 +23,8 @@ android {
         applicationId = "com.kashmoni.radar"
         minSdk = 26
         targetSdk = 36
-        versionCode = 33
-        versionName = "2.0.3"
+        versionCode = 34
+        versionName = "2.1.0"
         resourceConfigurations += listOf("en")
     }
 
@@ -80,7 +80,6 @@ dependencies {
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.activity.compose)
     implementation(libs.kotlinx.coroutines.android)
-    implementation(libs.play.billing)
     implementation(libs.kotlinx.serialization.json)
 
     implementation(platform(libs.androidx.compose.bom))

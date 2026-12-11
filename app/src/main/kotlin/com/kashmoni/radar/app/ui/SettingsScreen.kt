@@ -120,7 +120,6 @@ fun SettingsScreen(onBack: () -> Unit, onAskNotifications: () -> Unit, onOpenToo
         ) {
             ScreenTitle("Settings")
 
-            ProCard()
             ServerAlertsCard()
 
             SectionCard(title = "Monitoring", accent = if (status.running) OkGreen else TextMid) {

@@ -28,9 +28,6 @@ class Runner(
     private val bot: Bot,
     private val market: MarketData,
     private val news: NewsFeed?,
-    private val beta: Boolean,
-    /** Installs that are always Pro (the owner, testers): RADAR_PRO_USERS=id1,id2 */
-    private val alwaysPro: Set<String> = emptySet(),
 ) {
     class Slot(val alerts: AlertStore, val log: FireLogStore, val settings: SettingsStore, val engine: AlertEngine) {
         @Volatile var lastCheck: Long = 0
@@ -40,9 +37,11 @@ class Runner(
     private val slots = ConcurrentHashMap<String, Slot>()
     @Volatile var lastLoopAt: Long = 0
 
-    fun isPro(u: User, now: Long = nowSec()): Boolean =
-        beta || u.id in alwaysPro || (u.pro && (u.proUntil == 0L || u.proUntil > now))
-    fun eligible(u: User): Boolean = isPro(u) && u.active && u.telegramChatId != null
+    /**
+     * v2.1 — server alerts are free: an install is served when its app asked for it (active) and
+     * its Telegram chat is connected.
+     */
+    fun eligible(u: User): Boolean = u.active && u.telegramChatId != null
 
     fun slot(userId: String): Slot = slots.getOrPut(userId) {
         val dir = users.dir(userId)
@@ -65,7 +64,6 @@ class Runner(
         val fmt = SimpleDateFormat("HH:mm 'UTC'").apply { timeZone = TimeZone.getTimeZone("UTC") }
         val last = if (s.lastCheck > 0) fmt.format(Date(s.lastCheck * 1000)) else "not yet"
         val state = when {
-            !isPro(u) -> "⚠️ Pro is not active — server alerts are off."
             !u.active -> "⏸ Paused (/resume to start)."
             n == 0 -> "No alerts switched on in the app yet."
             else -> "▶️ Running."

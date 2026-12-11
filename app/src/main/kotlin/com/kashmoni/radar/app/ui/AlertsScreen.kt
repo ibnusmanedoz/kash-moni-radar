@@ -127,7 +127,6 @@ fun AlertsScreen(onEdit: (AlertRule) -> Unit, onNew: () -> Unit, onOpenSettings:
                             Switch(
                                 checked = rule.enabled,
                                 onCheckedChange = { on ->
-                                    if (on && !Radar.canEnableAnother(rule.id)) return@Switch
                                     Radar.alerts.setEnabled(rule.id, on)
                                     Radar.engine.reset()
                                     if (on) RadarService.start(context)

@@ -7,8 +7,6 @@ import com.kashmoni.radar.core.alert.RadarJson
 import com.kashmoni.radar.core.server.ActiveBody
 import com.kashmoni.radar.core.server.MeReply
 import com.kashmoni.radar.core.server.OkReply
-import com.kashmoni.radar.core.server.ProBody
-import com.kashmoni.radar.core.server.ProReply
 import com.kashmoni.radar.core.server.RegisterReply
 import com.kashmoni.radar.core.server.SyncBody
 import com.kashmoni.radar.core.server.SyncReply
@@ -22,7 +20,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 
-/** v2.0 — talks to the Radar server (Pro server alerts). All calls run on the IO dispatcher. */
+/** v2.1 — talks to the Radar server (free server alerts). All calls run on the IO dispatcher. */
 class ServerClient(private val http: OkHttpClient = MarketData.defaultClient()) {
 
     class ServerException(msg: String) : Exception(msg)
@@ -53,13 +51,10 @@ class ServerClient(private val http: OkHttpClient = MarketData.defaultClient()) 
 
     suspend fun sync(base: String, token: String, rules: List<AlertRule>, settings: AppSettings): SyncReply {
         // phone-only secrets never leave the phone
-        val safe = settings.copy(telegramToken = "", telegramChatId = "", serverToken = "", proToken = "")
+        val safe = settings.copy(telegramToken = "", telegramChatId = "", serverToken = "")
         val body = RadarJson.encodeToString(SyncBody.serializer(), SyncBody(rules, safe))
         return call(base, "PUT", "/v1/alerts", token, body, SyncReply.serializer())
     }
-
-    suspend fun pro(base: String, token: String, purchaseToken: String): ProReply =
-        call(base, "POST", "/v1/pro", token, RadarJson.encodeToString(ProBody.serializer(), ProBody(purchaseToken)), ProReply.serializer())
 
     suspend fun active(base: String, token: String, on: Boolean): OkReply =
         call(base, "POST", "/v1/active", token, RadarJson.encodeToString(ActiveBody.serializer(), ActiveBody(on)), OkReply.serializer())

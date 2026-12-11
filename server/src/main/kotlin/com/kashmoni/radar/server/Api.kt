@@ -9,8 +9,6 @@ import com.sun.net.httpserver.HttpServer
 import com.kashmoni.radar.core.server.ActiveBody
 import com.kashmoni.radar.core.server.MeReply
 import com.kashmoni.radar.core.server.OkReply
-import com.kashmoni.radar.core.server.ProBody
-import com.kashmoni.radar.core.server.ProReply
 import com.kashmoni.radar.core.server.RegisterReply
 import com.kashmoni.radar.core.server.SyncBody
 import com.kashmoni.radar.core.server.SyncReply
@@ -22,20 +20,19 @@ import java.util.concurrent.Executors
 /**
  * The small JSON API the app talks to (behind Caddy's HTTPS on the server).
  *   POST /v1/register        → new user (token shown once)
- *   GET  /v1/me              → link + Pro status
+ *   GET  /v1/me              → link + server-alert state
  *   PUT  /v1/alerts          → replace this user's alerts (and the settings they use)
- *   POST /v1/pro             → record / verify the Play subscription
  *   POST /v1/active          → pause / resume server alerts
  *   GET  /v1/fires?since=sec → alerts the server fired (the app copies them into its Journal)
  *   POST /v1/test            → a test message to the user's Telegram
  *   GET  /privacy, /health
+ *
+ * v2.1 — the /v1/pro endpoint (Google Play subscription) is gone; server alerts are free.
  */
 class Api(
     private val users: Users,
     private val runner: Runner,
     private val bot: Bot,
-    private val verifier: PlayVerifier?,
-    private val beta: Boolean,
 ) {
     private val registers = ConcurrentHashMap<String, MutableList<Long>>()
 
@@ -67,7 +64,6 @@ class Api(
                 when {
                     path == "/v1/me" && m == "GET" -> me(ex, users.get(u.id)!!)
                     path == "/v1/alerts" && m == "PUT" -> sync(ex, u)
-                    path == "/v1/pro" && m == "POST" -> pro(ex, u)
                     path == "/v1/active" && m == "POST" -> active(ex, u)
                     path == "/v1/fires" && m == "GET" -> fires(ex, u)
                     path == "/v1/test" && m == "POST" -> test(ex, u)
@@ -94,10 +90,12 @@ class Api(
 
     private fun me(ex: HttpExchange, u: User) {
         val s = runner.slot(u.id)
+        // pro/beta are always true since v2.1 — they only exist for app builds that still had the
+        // Play paywall (see MeReply). Nothing in Radar 2.1 reads them.
         val r = MeReply(
-            userId = u.id, linked = u.telegramChatId != null, linkUrl = bot.linkUrl(u), pro = runner.isPro(u),
+            userId = u.id, linked = u.telegramChatId != null, linkUrl = bot.linkUrl(u), pro = true,
             active = u.active, alerts = s.alerts.rules.value.count { it.enabled }, lastCheckAt = s.lastCheck,
-            beta = beta, proUntil = u.proUntil,
+            beta = true, proUntil = 0,
         )
         reply(ex, 200, RadarJson.encodeToString(MeReply.serializer(), r))
     }
@@ -112,18 +110,6 @@ class Api(
         s.alerts.importAll(rules)
         body.settings?.let { st -> s.settings.update { st.copy(telegramToken = "", telegramChatId = "") } }
         reply(ex, 200, RadarJson.encodeToString(SyncReply.serializer(), SyncReply(true, rules.count { it.enabled }, runner.eligible(users.get(u.id)!!))))
-    }
-
-    private fun pro(ex: HttpExchange, u: User) {
-        val body = RadarJson.decodeFromString(ProBody.serializer(), read(ex))
-        val v = verifier
-        val r = if (v != null) {
-            runCatching { v.verify(body.purchaseToken) }.getOrElse { PlayVerifier.Result(false, 0, "check failed: ${it.message}") }
-        } else {
-            PlayVerifier.Result(body.purchaseToken.isNotBlank(), 0, "trusted (server has no Play access yet)")
-        }
-        users.update(u.id) { it.copy(pro = r.entitled, proUntil = r.untilSec, purchaseToken = body.purchaseToken) }
-        reply(ex, 200, RadarJson.encodeToString(ProReply.serializer(), ProReply(runner.isPro(users.get(u.id)!!), r.untilSec, r.state)))
     }
 
     private fun active(ex: HttpExchange, u: User) {

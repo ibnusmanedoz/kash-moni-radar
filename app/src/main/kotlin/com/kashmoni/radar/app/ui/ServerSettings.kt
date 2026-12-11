@@ -27,47 +27,21 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kashmoni.radar.app.Radar
-import com.kashmoni.radar.app.billing.Billing
 import com.kashmoni.radar.app.service.RadarService
 import com.kashmoni.radar.app.ui.theme.OkGreen
 import com.kashmoni.radar.app.ui.theme.TextMid
 import com.kashmoni.radar.app.ui.theme.WarnAmber
 import kotlinx.coroutines.launch
 
-/** v2.0 — Pro status in Settings. */
-@Composable
-fun ProCard() {
-    val pro by Radar.isPro.collectAsState()
-    val price by Billing.price.collectAsState()
-    val server by Radar.server.collectAsState()
-    SectionCard(title = if (pro) "Radar Pro ✓" else "Radar Pro", accent = if (pro) OkGreen else WarnAmber) {
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (pro) {
-                Text(if (server?.beta == true) "Beta access — thank you for testing." else "Active through Google Play. Manage or cancel in Play → Subscriptions.", fontSize = 13.sp)
-            } else {
-                Text("Free: ${Radar.FREE_ALERTS} alerts at a time, scans, ${Radar.FREE_BACKTESTS} backtests a day.", fontSize = 13.sp)
-                for (f in PRO_FEATURES) Text("✓ $f", fontSize = 12.sp, color = TextMid)
-                Button(onClick = { Radar.askPro("") }, modifier = Modifier.fillMaxWidth()) {
-                    Text(price?.let { "Get Pro · $it a month" } ?: "Get Pro")
-                }
-            }
-            val scope = rememberCoroutineScope()
-            TextButton(onClick = {
-                Billing.refresh()
-                scope.launch { Radar.ensureRegistered(); Radar.refreshServer() }
-            }) { Text("Restore purchase / check again") }
-        }
-    }
-}
-
-/** v2.0 — server alerts (Pro): connect Telegram, on/off, test. */
+/**
+ * v2.1 — server alerts are free: connect Telegram, run on/off, test.
+ */
 @Composable
 fun ServerAlertsCard() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val st by Radar.settings.settings.collectAsState()
     val me by Radar.server.collectAsState()
-    val pro by Radar.isPro.collectAsState()
     var busy by remember { mutableStateOf(false) }
     var note by remember { mutableStateOf<String?>(null) }
     var showAddress by remember { mutableStateOf(false) }
@@ -75,18 +49,17 @@ fun ServerAlertsCard() {
     LaunchedEffect(Unit) { Radar.refreshServer() }
 
     val linked = me?.linked == true
-    val running = st.serverOn && linked && pro
-    SectionCard(title = "Server alerts (Pro)", accent = if (running) OkGreen else TextMid) {
+    val running = st.serverOn && linked
+    SectionCard(title = "Server alerts", accent = if (running) OkGreen else TextMid) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
                 "Your alerts run on the Kash Moni server and arrive in Telegram: on time even when your phone is off, " +
-                    "and no battery used. Getting ready notices arrive there too, silently.",
+                    "and no battery used. Getting ready notices arrive there too, silently. Free.",
                 fontSize = 12.sp,
                 color = TextMid,
             )
             Text(
                 when {
-                    !pro -> "Part of Radar Pro."
                     Radar.serverBase().isBlank() -> "The server address isn't set yet."
                     !linked -> "Step 1: connect Telegram."
                     !st.serverOn -> "Connected to Telegram. Switch on to run your alerts on the server."
@@ -117,7 +90,6 @@ fun ServerAlertsCard() {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Run my alerts on the server", Modifier.weight(1f))
                     Switch(checked = st.serverOn, onCheckedChange = { on ->
-                        if (on && !Radar.requirePro("Server alerts")) return@Switch
                         scope.launch {
                             Radar.setServerOn(on)
                             RadarService.start(context)   // the phone rests (or resumes) accordingly
@@ -138,7 +110,6 @@ fun ServerAlertsCard() {
             }
             note?.let { Text(it, fontSize = 12.sp, color = WarnAmber) }
             if (st.serverUserId.isNotBlank()) {
-                // the id the server owner lists in RADAR_PRO_USERS to give this install Pro for good
                 androidx.compose.foundation.text.selection.SelectionContainer {
                     Text("Your ID: ${st.serverUserId}", fontSize = 12.sp, color = TextMid)
                 }

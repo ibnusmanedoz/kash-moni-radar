@@ -26,7 +26,6 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
-import com.kashmoni.radar.app.billing.Billing
 import com.kashmoni.radar.app.server.ServerClient
 import com.kashmoni.radar.core.alert.Scoreboard
 import com.kashmoni.radar.core.server.MeReply
@@ -139,16 +138,10 @@ object Radar {
             }
         }
         seedWatchlist()
-        // v2.0 — Pro (Google Play), server alerts and the scoreboard
-        Billing.init(app) { active, token -> onPlayPro(active, token) }
+        // v2.1 — server alerts are free; no Google Play / billing
         startServerSync()
         startScoreKeeper()
     }
-
-    // ------------------------------------------------------------------ v2.0 Pro
-    /** Free plan limits. */
-    const val FREE_ALERTS = 3
-    const val FREE_BACKTESTS = 3
 
     /**
      * The server address. Set once the server is deployed (Settings → Server alerts → address can
@@ -159,80 +152,23 @@ object Radar {
     fun serverBase(): String = settings.value.serverUrl.ifBlank { DEFAULT_SERVER }
 
     private val _server = MutableStateFlow<MeReply?>(null)
-    /** Last answer from the server about this install (Telegram linked, Pro, alerts running). */
+    /** Last answer from the server about this install (Telegram linked, alerts running). */
     val server: StateFlow<MeReply?> = _server
     @Volatile var serverError: String? = null
         private set
 
-    /** Pro from Google Play, the server's beta, or the last known state while offline. */
-    val isPro: StateFlow<Boolean> get() = _isPro
-    private val _isPro = MutableStateFlow(false)
-
-    private fun recomputePro() {
-        val play = Billing.pro.value
-        _isPro.value = (play ?: settings.value.proCached) || (_server.value?.let { it.beta || it.pro } == true)
-    }
-
-    private fun onPlayPro(active: Boolean, token: String) {
-        settings.update { it.copy(proCached = active, proToken = if (active) token else "") }
-        recomputePro()
-        if (active) io.launch { reportPro() }
-    }
-
-    private suspend fun reportPro() {
-        val s = settings.value
-        if (s.serverToken.isBlank() || s.proToken.isBlank()) return
-        try { client.pro(serverBase(), s.serverToken, s.proToken); refreshServer() } catch (_: Exception) { }
-    }
-
-    /** Asks the app to show the Pro sheet, with why ([reason]). */
-    private val _paywall = MutableStateFlow<String?>(null)
-    val paywall: StateFlow<String?> = _paywall
-    fun askPro(reason: String) { _paywall.value = reason }
-    fun closePaywall() { _paywall.value = null }
-
-    /** Free plan: may one more alert be switched on? Shows the Pro sheet when not. */
-    fun canEnableAnother(exceptId: String? = null): Boolean {
-        if (_isPro.value) return true
-        val on = alerts.rules.value.count { it.enabled && it.id != exceptId }
-        if (on < FREE_ALERTS) return true
-        askPro("The free plan runs $FREE_ALERTS alerts at a time. Pro runs as many as you like.")
-        return false
-    }
-
-    /** Free plan: counts a backtest; false (and the Pro sheet) when today's are used up. */
-    fun useBacktest(): Boolean {
-        if (_isPro.value) return true
-        val day = System.currentTimeMillis() / 86_400_000L
-        val s = settings.value
-        val used = if (s.backtestDay == day) s.backtestCount else 0
-        if (used >= FREE_BACKTESTS) {
-            askPro("The free plan includes $FREE_BACKTESTS backtests a day. Pro backtests without limits.")
-            return false
-        }
-        settings.update { it.copy(backtestDay = day, backtestCount = used + 1) }
-        return true
-    }
-
-    /** Free plan: Pro-only features call this; false (and the Pro sheet) when not Pro. */
-    fun requirePro(feature: String): Boolean {
-        if (_isPro.value) return true
-        askPro("$feature is part of Radar Pro.")
-        return false
-    }
-
-    // ------------------------------------------------------------------ v2.0 server alerts
+    // ------------------------------------------------------------------ v2.1 server alerts
     private val client = ServerClient()
 
     /** True when alerts run on the server and the phone can rest. */
     fun serverRunsAlerts(): Boolean {
         val s = settings.value
-        return s.serverOn && s.serverToken.isNotBlank() && _isPro.value && _server.value?.linked == true
+        return s.serverOn && s.serverToken.isNotBlank() && _server.value?.linked == true
     }
 
     /**
-     * v2.0.2 — registers this install with the server quietly (once), so the server can say whether
-     * Pro is on (beta, or a subscription it knows about) before the user has connected anything.
+     * Registers this install with the server quietly (once), so the server knows it before the
+     * user has connected anything.
      */
     suspend fun ensureRegistered() {
         val base = serverBase()
@@ -256,8 +192,6 @@ object Radar {
         }
         val me = client.me(base, s.serverToken)
         _server.value = me
-        recomputePro()
-        if (s.proToken.isNotBlank()) reportPro()
         return me.linkUrl
     }
 
@@ -271,7 +205,6 @@ object Radar {
             serverError = e.message
             if (e.message == "not registered") settings.update { it.copy(serverToken = "", serverUserId = "") }
         }
-        recomputePro()
     }
 
     suspend fun setServerOn(on: Boolean) {
@@ -296,7 +229,7 @@ object Radar {
 
     suspend fun syncNow() {
         val s = settings.value
-        if (!s.serverOn || s.serverToken.isBlank() || !_isPro.value) return
+        if (!s.serverOn || s.serverToken.isBlank()) return
         try {
             client.sync(serverBase(), s.serverToken, alerts.rules.value, s)
             serverError = null
@@ -320,12 +253,6 @@ object Radar {
 
     @OptIn(FlowPreview::class)
     private fun startServerSync() {
-        io.launch {
-            Billing.pro.collect { recomputePro() }
-        }
-        io.launch {
-            settings.settings.collect { recomputePro() }
-        }
         // alerts or the settings they use changed → send them to the server (3 s after the last change)
         io.launch {
             combine(alerts.rules, settings.settings) { r, st -> Triple(r, st.serverOn, st.alertTfs to st.newsBeforeMin) }
@@ -339,7 +266,6 @@ object Radar {
             while (true) {
                 ensureRegistered()
                 refreshServer()
-                if (settings.value.proToken.isNotBlank()) reportPro()
                 pullServerFires()
                 delay(120_000)
             }

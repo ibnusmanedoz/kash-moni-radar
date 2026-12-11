@@ -52,10 +52,7 @@ data class AppSettings(
     // ---- v2.0 ----
     /** The first-run questions (markets, timeframes, notice) have been answered. */
     val onboarded: Boolean = false,
-    /** Last known Pro state and its Play purchase token (so Pro works offline between checks). */
-    val proCached: Boolean = false,
-    val proToken: String = "",
-    /** Server alerts (Pro): server address, this install's access token and id. */
+    /** Server alerts: server address, this install's access token and id. */
     val serverUrl: String = "",
     val serverToken: String = "",
     val serverUserId: String = "",
@@ -65,9 +62,6 @@ data class AppSettings(
     val phoneAlsoOn: Boolean = false,
     /** Newest server fire already copied into the Journal (epoch seconds). */
     val lastServerFire: Long = 0,
-    /** Free plan: backtests used today (day number since 1970, count). */
-    val backtestDay: Long = 0,
-    val backtestCount: Int = 0,
     /** Trade-plan calculator: account balance and risk per trade. */
     val balance: Double = 0.0,
     val riskPct: Double = 1.0,

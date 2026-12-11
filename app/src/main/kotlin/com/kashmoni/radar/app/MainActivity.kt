@@ -61,7 +61,6 @@ import com.kashmoni.radar.app.ui.PlanScreen
 import com.kashmoni.radar.app.ui.RadarTool
 import com.kashmoni.radar.app.ui.ScanScreen
 import com.kashmoni.radar.app.ui.Onboarding
-import com.kashmoni.radar.app.ui.ProSheet
 import com.kashmoni.radar.app.ui.SettingsScreen
 import com.kashmoni.radar.app.ui.StrategiesScreen
 import com.kashmoni.radar.app.ui.newAlert
@@ -78,12 +77,6 @@ class MainActivity : ComponentActivity() {
         setContent {
             KashMoniRadarTheme { RadarApp() }
         }
-    }
-
-    override fun onResume() {
-        super.onResume()
-        // v2.0: renewals, cancellations and promo codes show up as soon as the app is opened
-        com.kashmoni.radar.app.billing.Billing.refresh()
     }
 }
 
@@ -137,10 +130,7 @@ fun RadarApp() {
             return
         }
     }
-    // v2.0 — the Pro sheet, whenever a free limit is reached
-    val paywall by Radar.paywall.collectAsState()
-    paywall?.let { reason -> ProSheet(reason, onDismiss = { Radar.closePaywall() }) }
-
+    // v2.1 — no Pro sheet / paywall any more
     val current = editing
     if (current != null) {
         BackHandler { editing = null }

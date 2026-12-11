@@ -3,7 +3,6 @@ package com.kashmoni.radar.server
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.nio.file.Files
 
@@ -19,9 +18,8 @@ class UsersTest {
         assertNotEquals(token, u.tokenHash)          // the token itself is never stored
         assertEquals(u.id, users.byLinkCode(u.linkCode)?.id)
 
-        users.update(u.id) { it.copy(telegramChatId = 42, pro = true) }
+        users.update(u.id) { it.copy(telegramChatId = 42) }
         val again = Users(dir)                       // survives a restart
         assertEquals(42L, again.get(u.id)?.telegramChatId)
-        assertTrue(again.get(u.id)!!.pro)
     }
 }

@@ -16,11 +16,6 @@ data class User(
     /** Code in the Telegram deep link (t.me/<bot>?start=<code>) that connects a chat to this user. */
     val linkCode: String,
     val telegramChatId: Long? = null,
-    val pro: Boolean = false,
-    /** Google Play purchase token of the Pro subscription (verified when the server has Play access). */
-    val purchaseToken: String = "",
-    /** When the subscription runs out (epoch seconds), when known from Play. 0 = unknown. */
-    val proUntil: Long = 0,
     val createdAt: Long = 0,
     val lastSeen: Long = 0,
     /** Server alerts on/off (the user can pause them from the app or with /pause in Telegram). */
