@@ -79,6 +79,10 @@ jobs:
       - name: MT5 parity gate (:core tests)
         run: ./gradlew :core:test --no-daemon --stacktrace
 
+      # v2.0 — the Pro server (same alert engine as the phone) and its single jar.
+      - name: Server tests + jar
+        run: ./gradlew :server:test :server:fatJar --no-daemon --stacktrace
+
       - name: Assemble APK and Play bundle
         run: ./gradlew :app:assembleRelease :app:bundleRelease --no-daemon --stacktrace
 
@@ -113,6 +117,23 @@ jobs:
         with:
           name: kashmoni-radar-aab-${{ github.run_number }}
           path: app/build/outputs/bundle/release/app-release.aab
+
+      # The droplet pulls the server jar from this branch (read-only deploy key) — one commit, replaced
+      # on every main build, so the repo doesn't grow.
+      - name: Publish server jar (server-dist branch)
+        if: github.ref == 'refs/heads/main'
+        run: |
+          set -euo pipefail
+          tmp=$(mktemp -d)
+          cp server/build/dist/radar-server.jar deploy/* "$tmp"/
+          cd "$tmp"
+          git init -q -b server-dist
+          git config user.name "radar-ci"
+          git config user.email "radar-ci@users.noreply.github.com"
+          echo "${GITHUB_SHA}" > VERSION
+          git add -A
+          git commit -q -m "server jar from ${GITHUB_SHA:0:7}"
+          git push -q -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" server-dist
 
       - name: Publish rolling release
         if: github.ref == 'refs/heads/main'

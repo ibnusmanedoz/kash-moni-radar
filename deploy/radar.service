@@ -1,0 +1,21 @@
+[Unit]
+Description=Kash Moni Radar server alerts
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=radar
+EnvironmentFile=/etc/radar/radar.env
+ExecStart=/usr/bin/java -Xmx200m -XX:+UseSerialGC -jar /opt/radar/radar-server.jar
+Restart=always
+RestartSec=5
+# never let Radar crowd out the rest of the server
+MemoryMax=300M
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/radar
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

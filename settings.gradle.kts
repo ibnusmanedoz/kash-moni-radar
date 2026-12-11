@@ -26,3 +26,4 @@ rootProject.name = "KashMoniRadar"
 include(":core")
 include(":data")
 include(":app")
+include(":server")
