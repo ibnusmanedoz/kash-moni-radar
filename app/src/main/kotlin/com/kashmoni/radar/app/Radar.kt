@@ -230,6 +230,21 @@ object Radar {
         return s.serverOn && s.serverToken.isNotBlank() && _isPro.value && _server.value?.linked == true
     }
 
+    /**
+     * v2.0.2 — registers this install with the server quietly (once), so the server can say whether
+     * Pro is on (beta, or a subscription it knows about) before the user has connected anything.
+     */
+    suspend fun ensureRegistered() {
+        val base = serverBase()
+        if (base.isBlank() || settings.value.serverToken.isNotBlank()) return
+        try {
+            val r = client.register(base)
+            settings.update { it.copy(serverToken = r.token, serverUserId = r.userId) }
+        } catch (e: Exception) {
+            serverError = e.message
+        }
+    }
+
     /** Registers this install (once) and returns the Telegram link to open. */
     suspend fun connectServer(): String {
         val base = serverBase()
@@ -322,7 +337,9 @@ object Radar {
         // status + server fires every 2 minutes while the app is alive
         io.launch {
             while (true) {
+                ensureRegistered()
                 refreshServer()
+                if (settings.value.proToken.isNotBlank()) reportPro()
                 pullServerFires()
                 delay(120_000)
             }
