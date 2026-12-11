@@ -17,7 +17,10 @@ Repo: github.com/ibnusmanedoz/kash-moni-radar (public). Local clone on the phone
 
 ## Version
 - 2.3.1 / versionCode 38 (2026-12-11) — chart cache keyed by market+tf, metal symbols answer to the
-  Bybit spelling (XAUUSDT). CI run pending.
+  Bybit spelling (XAUUSDT). Commits 276a2f8 + 7c4ad4d, CI run 48801183315 **green** (all steps).
+  APK 7,805,104 B on the rolling `latest` release + `~/storage/downloads/KashMoniRadar-2.3.1.apk`
+  (versionName 2.3.1 in the manifest string pool). Server redeployed to 7c4ad4d (`update.sh` →
+  "Radar server updated to 7c4ad4d", systemctl active, `/health` ok). **Not yet exercised on device.**
 - 2.3.0 / versionCode 37 (2026-12-11) — Chart tab + `/v1/candles`. CI run 48797467319 green (all 13
   jobs), APK 2.3.0 on the `latest` release + `~/storage/downloads/KashMoniRadar-2.3.0.apk`
   (versionCode 37 verified). Server redeployed to 0582c0d; `/v1/candles` verified live against Bybit.
@@ -88,6 +91,11 @@ Repo: github.com/ibnusmanedoz/kash-moni-radar (public). Local clone on the phone
 - The app module has no local compile check; watch the CI run after every push.
 
 ## Next steps / pending
+- **DEVICE CHECK (user, waiting): install `~/storage/downloads/KashMoniRadar-2.3.1.apk`** and confirm
+  (a) Chart on a basket market draws bars that agree with the exchange and puts strategy levels on the
+  strategy's OWN timeframe, (b) a matrix row → alert tap / plan seed works, (c) the 52 basket alerts
+  (26 markets × L/S) fire. Nothing about v2.3.x has been verified on a phone yet: `:app` is
+  compile-verified by CI only, and the server side of the chart is tested (`/v1/candles`, 26/26 markets).
 - Edge scan is closed (3 rounds, `~/KashMoniProjects/_logs/edgescan/CONCLUSION.md`): fixed 5R beats
   trailing exits, pyramiding is a wash, and picking only the strongest breakouts per week is clearly
   worse (−0.17R vs +0.15R) — take every signal. Nothing further planned unless the user asks.
