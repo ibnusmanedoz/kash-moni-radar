@@ -16,6 +16,7 @@ Repo: github.com/ibnusmanedoz/kash-moni-radar (public). Local clone on the phone
 - Never write to `/tmp` on Termux; use repo-local log files (they are gitignored via `*.log`).
 
 ## Version
+- 2.3.0 / versionCode 37 (2026-12-11) — Chart tab + `/v1/candles` (commit 7d0b748). CI run pending.
 - 2.2.1 / versionCode 36 (2026-12-11) — basket one-tap alerts (52 rules).
 - 2.2.0 / versionCode 35 (2026-12-11) — trend basket + Bybit gold/silver feed + measured 4h
   Donchian exits. CI green, APK on the rolling `latest` release.
@@ -27,6 +28,19 @@ Repo: github.com/ibnusmanedoz/kash-moni-radar (public). Local clone on the phone
   (backup `/root/radar.env.bak-*`). Deploy = `ssh vps bash /opt/radar/dist/update.sh`.
 
 ## Recent changes (newest first)
+- 2026-12-11 — **v2.3.0: the Chart tab.** Six tabs now (Journal kept, Chart inserted after Decide).
+  Server: `core/server/ServerApi.kt` (`CandleDto`/`CandleReply`/`CandleWire.tfMinutes|label|toDto|toCandle`),
+  `server/Candles.kt` (`CandleService`: 20 s–5 min TTL per tf, 250-entry cap, 10 s failure cooldown,
+  injected `fetch` so it is testable) and a **public** `GET /v1/candles?symbol=&tf=&n=400` in
+  `server/Api.kt` (no token — market data only). App: `ui/ChartScreen.kt` (plain Compose `Canvas`,
+  no charting lib — a lib would break the CI-only `:app` build), `ui/MarketPlan.kt`
+  (`DecideState`/`analyse` moved out of DecideScreen so both tabs share them, plus `ChartBars`/
+  `chartBars()` = server first, exchange fallback), `ui/RadarIcons.kt` (hand-drawn candles icon;
+  no material-icons-extended dep), `Radar.serverCandles()`, `ServerClient.candles()`.
+  Design: strategy levels are ALWAYS computed on the strategy's OWN timeframe (4h Donchian stays 4h
+  while you look at 15m), lower pane = volume + ATR only, one shared `priceRange()` for drawing,
+  gestures, crosshair and long-press. One bar cache entry per timeframe opened this session.
+  `:core:test` + `:server:test` 174 green locally; app module verified by CI only.
 - 2026-12-11 — **v2.2.1: the basket creates real alerts.** `strategyAlertRule()` (DecideScreen.kt)
   builds the same rule the scanner offers (ON_CLOSE, repeat, cooldown = trendTf, strategy levels)
   without a Candidate; `alertFromStrategy` now delegates to it. `BasketWatchCard` → `BasketAlertCard`

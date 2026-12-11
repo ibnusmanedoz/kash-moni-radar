@@ -52,6 +52,7 @@ import com.kashmoni.radar.app.service.RadarService
 import com.kashmoni.radar.app.ui.AlertBuilderScreen
 import com.kashmoni.radar.app.ui.AlertsScreen
 import com.kashmoni.radar.app.ui.BackupScreen
+import com.kashmoni.radar.app.ui.ChartScreen
 import com.kashmoni.radar.app.ui.DecideScreen
 import com.kashmoni.radar.app.ui.JournalScreen
 import com.kashmoni.radar.app.ui.MarketsScreen
