@@ -83,6 +83,7 @@ class MainActivity : ComponentActivity() {
 private enum class Tab(val label: String, val icon: ImageVector) {
     Markets("Markets", Icons.Outlined.Search),
     Decide("Decide", Icons.Outlined.Star),
+    Chart("Chart", com.kashmoni.radar.app.ui.RadarIcons.Candles),
     Strategies("Strategies", Icons.Outlined.List),
     Alerts("Alerts", Icons.Outlined.Notifications),
     Journal("Journal", Icons.Outlined.DateRange),
@@ -205,7 +206,9 @@ fun RadarApp() {
                                     Icon(entry.icon, contentDescription = entry.label)
                                 }
                             },
-                            label = { Text(entry.label, fontSize = 11.sp) },
+                            label = { Text(entry.label, fontSize = 10.sp) },
+                            // Six tabs on a phone: show the word only for the one you are on.
+                            alwaysShowLabel = tab == entry,
                             colors = NavigationBarItemDefaults.colors(
                                 selectedIconColor = MaterialTheme.colorScheme.primary,
                                 selectedTextColor = MaterialTheme.colorScheme.primary,
@@ -227,6 +230,7 @@ fun RadarApp() {
                     onNews = openNews,
                 )
                 Tab.Decide -> DecideScreen(onSetAlert = { editing = it }, onPlan = openPlan)
+                Tab.Chart -> ChartScreen(onSetAlert = { editing = it }, onPlan = openPlan)
                 Tab.Strategies -> StrategiesScreen(onSetAlert = { editing = it }, onScan = openScan)
                 Tab.Alerts -> AlertsScreen(
                     onEdit = { editing = it },

@@ -5,6 +5,7 @@ import com.kashmoni.radar.core.alert.AppSettings
 import com.kashmoni.radar.core.alert.FireEvent
 import com.kashmoni.radar.core.alert.RadarJson
 import com.kashmoni.radar.core.server.ActiveBody
+import com.kashmoni.radar.core.server.CandleReply
 import com.kashmoni.radar.core.server.MeReply
 import com.kashmoni.radar.core.server.OkReply
 import com.kashmoni.radar.core.server.RegisterReply
@@ -63,4 +64,14 @@ class ServerClient(private val http: OkHttpClient = MarketData.defaultClient()) 
         call(base, "GET", "/v1/fires?since=$since", token, null, ListSerializer(FireEvent.serializer()))
 
     suspend fun test(base: String, token: String): OkReply = call(base, "POST", "/v1/test", token, "{}", OkReply.serializer())
+
+    /**
+     * v2.3 — bars for the chart tab. Public endpoint (no token): market data only. The server caches
+     * one download per market and timeframe, so the chart, the scanner and the server's own alerts
+     * all read the same bars.
+     */
+    suspend fun candles(base: String, symbol: String, tf: String, bars: Int): CandleReply =
+        call(base, "GET", "/v1/candles?symbol=${enc(symbol)}&tf=${enc(tf)}&n=$bars", null, null, CandleReply.serializer())
+
+    private fun enc(s: String) = java.net.URLEncoder.encode(s, "UTF-8")
 }

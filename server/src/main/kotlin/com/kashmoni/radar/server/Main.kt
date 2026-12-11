@@ -28,7 +28,8 @@ fun main() {
     val market = MarketData(minCacheSec = 20)
     val news = NewsFeed(File(data, "news.json"))
     val runner = Runner(users, bot, market, news)
-    Api(users, runner, bot).start(port)
+    val candles = CandleService.forMarket(market)
+    Api(users, runner, bot, candles).start(port)
 
     thread(name = "telegram", isDaemon = true) { bot.pollForever() }
     println("Radar server on 127.0.0.1:$port · bot @$botName · ${users.all().size} users · server alerts free")

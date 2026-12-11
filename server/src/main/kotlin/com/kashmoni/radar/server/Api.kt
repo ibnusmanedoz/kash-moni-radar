@@ -7,13 +7,16 @@ import com.kashmoni.radar.core.alert.RadarJson
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
 import com.kashmoni.radar.core.server.ActiveBody
+import com.kashmoni.radar.core.server.CandleReply
 import com.kashmoni.radar.core.server.MeReply
 import com.kashmoni.radar.core.server.OkReply
 import com.kashmoni.radar.core.server.RegisterReply
 import com.kashmoni.radar.core.server.SyncBody
 import com.kashmoni.radar.core.server.SyncReply
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.builtins.ListSerializer
 import java.net.InetSocketAddress
+import java.net.URLDecoder
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 
@@ -25,14 +28,18 @@ import java.util.concurrent.Executors
  *   POST /v1/active          → pause / resume server alerts
  *   GET  /v1/fires?since=sec → alerts the server fired (the app copies them into its Journal)
  *   POST /v1/test            → a test message to the user's Telegram
+ *   GET  /v1/candles         → cached bars for the chart tab (public, no token: market data only)
  *   GET  /privacy, /health
  *
  * v2.1 — the /v1/pro endpoint (Google Play subscription) is gone; server alerts are free.
+ * v2.3 — /v1/candles: the app's chart reads bars from here, so the chart, the scanner and the
+ *        server's own alerts all see the same cached bars.
  */
 class Api(
     private val users: Users,
     private val runner: Runner,
     private val bot: Bot,
+    private val candles: CandleService,
 ) {
     private val registers = ConcurrentHashMap<String, MutableList<Long>>()
 
@@ -58,6 +65,7 @@ class Api(
             path == "/health" -> reply(ex, 200, "ok", "text/plain")
             path == "/privacy" || path == "/" -> reply(ex, 200, privacyHtml, "text/html; charset=utf-8")
             path == "/v1/register" && m == "POST" -> register(ex)
+            path == "/v1/candles" && m == "GET" -> candleBars(ex)
             path.startsWith("/v1/") -> {
                 val u = auth(ex) ?: return reply(ex, 401, err("not registered"))
                 users.update(u.id) { it.copy(lastSeen = Runner.nowSec()) }
@@ -129,6 +137,36 @@ class Api(
         val ok = bot.send(chat, "🔔 Test from Kash Moni Radar — server alerts will arrive here.")
         reply(ex, 200, RadarJson.encodeToString(OkReply.serializer(), OkReply(ok, if (ok) "sent" else bot.lastError.orEmpty())))
     }
+
+    /**
+     * v2.3 — GET /v1/candles?symbol=XAUUSDT&tf=H4&n=400
+     *
+     * Public on purpose: it is public market data, it carries no account and no token. The phone's
+     * chart, the scanner and the server's own alert runner all read these bars, so they can't
+     * disagree about what a bar closed at.
+     */
+    private fun candleBars(ex: HttpExchange) {
+        val q = queryParams(ex)
+        val symbol = q["symbol"].orEmpty().trim()
+        val tf = q["tf"].orEmpty().trim().ifEmpty { "H4" }
+        val n = q["n"]?.toIntOrNull()
+        try {
+            val body = runBlocking { candles.get(symbol, tf, n) }
+            reply(ex, 200, RadarJson.encodeToString(CandleReply.serializer(), body))
+        } catch (e: CandleError) {
+            reply(ex, 400, err(e.message ?: "bad request"))
+        } catch (e: Exception) {
+            reply(ex, 502, err("market data unavailable: ${e.message ?: e.javaClass.simpleName}"))
+        }
+    }
+
+    private fun queryParams(ex: HttpExchange): Map<String, String> =
+        ex.requestURI.rawQuery?.split("&")?.mapNotNull { part ->
+            val i = part.indexOf('=')
+            if (i <= 0) null
+            else URLDecoder.decode(part.substring(0, i), "UTF-8") to
+                URLDecoder.decode(part.substring(i + 1), "UTF-8")
+        }?.toMap().orEmpty()
 
     private fun auth(ex: HttpExchange): User? {
         val h = ex.requestHeaders.getFirst("Authorization") ?: return null

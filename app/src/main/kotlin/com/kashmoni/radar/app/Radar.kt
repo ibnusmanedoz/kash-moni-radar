@@ -151,6 +151,19 @@ object Radar {
 
     fun serverBase(): String = settings.value.serverUrl.ifBlank { DEFAULT_SERVER }
 
+    /**
+     * v2.3 — bars for the chart tab. The server caches one download per market and timeframe, shared
+     * with the scanner and the server's own alert runner, so the chart and the alerts can never
+     * disagree about what a bar closed at. null when the server can't be reached — the caller then
+     * reads the exchange feeds directly.
+     */
+    suspend fun serverCandles(symbol: String, tfMin: Int, bars: Int): com.kashmoni.radar.core.server.CandleReply? =
+        try {
+            client.candles(serverBase(), symbol, com.kashmoni.radar.core.server.CandleWire.label(tfMin), bars)
+        } catch (_: Exception) {
+            null
+        }
+
     private val _server = MutableStateFlow<MeReply?>(null)
     /** Last answer from the server about this install (Telegram linked, alerts running). */
     val server: StateFlow<MeReply?> = _server

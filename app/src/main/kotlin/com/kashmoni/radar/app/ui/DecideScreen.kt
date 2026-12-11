@@ -72,53 +72,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.UUID
 
-private sealed interface DecideState {
-    data object Idle : DecideState
-    data class Loading(val step: String) : DecideState
-    data class Done(
-        val instrument: Instrument,
-        val header: MarketState?,
-        val headerTf: Timeframe,
-        val ranked: List<Candidate>,
-        val problems: List<String>,
-        val at: Long,
-    ) : DecideState
-    data class Failed(val message: String) : DecideState
-}
-
-/**
- * One market, every legal strategy. The candles come from the shared
- * [com.kashmoni.radar.data.engine.MarketScanner] and the reading from
- * [ScanEngine] — the same code the markets scanner and the strategy watches use, so all three
- * charge the same trading costs and can never disagree about what "has evidence" means.
- */
-private suspend fun analyse(instrument: Instrument, progress: (String) -> Unit): DecideState {
-    val legal = ScanEngine.legalFor(instrument)
-    if (legal.isEmpty()) return DecideState.Failed("No strategy applies to ${instrument.symbol}.")
-
-    val problems = ArrayList<String>()
-    val bars = Radar.settings.value.backtestBars.coerceIn(500, 5000)
-    val loaded = try {
-        progress("Loading ${instrument.symbol} candles ($bars per timeframe)…")
-        Radar.scanner.load(instrument, legal, bars, problems, progress)
-    } catch (e: Exception) {
-        return DecideState.Failed(e.message ?: e.javaClass.simpleName)
-    }
-
-    progress("Backtesting ${legal.size} strategies on ${instrument.symbol}…")
-    val candidates = withContext(Dispatchers.Default) {
-        ScanEngine.evaluate(instrument, loaded, legal, bars)
-    }
-
-    // Header: the market at 15m if we have it, otherwise the shortest entry timeframe we loaded.
-    val headerTf = if (loaded[Timeframe.M15.minutes] != null) Timeframe.M15
-    else Timeframe.of(loaded.byTf.keys.minOrNull() ?: Timeframe.M15.minutes)
-    val header = loaded[headerTf.minutes]?.let { e ->
-        MarketReader.read(e, loaded[Timeframe.H1.minutes] ?: loaded[Timeframe.H4.minutes], loaded.btc4h)
-    }
-    if (candidates.isEmpty() && problems.isNotEmpty()) return DecideState.Failed(problems.joinToString("\n"))
-    return DecideState.Done(instrument, header, headerTf, candidates, problems, loaded.at)
-}
 
 /**
  * v2.2 — the alert a strategy makes, built without a live candidate so a bulk action can create it
