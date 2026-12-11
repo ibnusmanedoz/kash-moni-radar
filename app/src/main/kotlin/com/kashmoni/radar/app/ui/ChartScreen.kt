@@ -220,7 +220,8 @@ fun ChartScreen(
         if (picking) MarketPicker(symbol) { picked ->
             symbol = picked
             picking = false
-            cache.clear()
+            // No cache to clear: bars are addressed by market+timeframe, so the new market simply has
+            // none yet and the other markets' bars stay ready if the user picks one of them again.
         }
 
         // ---------- timeframe + toggles ----------
