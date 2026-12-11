@@ -17,14 +17,14 @@ val keystoreFile: String? = System.getenv("RADAR_KEYSTORE_FILE")
 
 android {
     namespace = "com.kashmoni.radar.app"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.kashmoni.radar"
         minSdk = 26
-        targetSdk = 35
-        versionCode = 29
-        versionName = "1.21.0"
+        targetSdk = 36
+        versionCode = 30
+        versionName = "2.0.0"
         resourceConfigurations += listOf("en")
     }
 
@@ -80,6 +80,8 @@ dependencies {
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.activity.compose)
     implementation(libs.kotlinx.coroutines.android)
+    implementation(libs.play.billing)
+    implementation(libs.kotlinx.serialization.json)
 
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.ui)

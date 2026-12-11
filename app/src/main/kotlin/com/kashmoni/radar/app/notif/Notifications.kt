@@ -18,6 +18,7 @@ import com.kashmoni.radar.app.alarm.AlarmActivity
 import com.kashmoni.radar.app.alarm.AlarmPlayer
 import com.kashmoni.radar.app.alarm.StopAlarmReceiver
 import com.kashmoni.radar.core.alert.AlertRule
+import com.kashmoni.radar.core.alert.AlertText
 import com.kashmoni.radar.core.alert.Condition
 import com.kashmoni.radar.core.alert.FireEvent
 import com.kashmoni.radar.core.alert.Upcoming
@@ -81,29 +82,13 @@ object Notifications {
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
     )
 
-    fun title(rule: AlertRule, event: FireEvent): String {
-        val tf = Timeframe.of(event.timeframeMin).label
-        val grade = event.grade?.let { " · Grade ${it.name}" } ?: ""
-        return "${rule.direction.prefix} ${event.symbol} $tf · ${rule.name}$grade"
-    }
+    fun title(rule: AlertRule, event: FireEvent): String = AlertText.title(rule, event)
 
-    /**
-     * M7 — the levels line: the actual stop and target the strategy's own exit rules put on this
-     * bar, in the market's units, with the cost assumption named. It is what turns "something
-     * happened on XAUUSD" into a plan you can act on — or decide not to.
-     */
-    fun planLine(event: FireEvent): String? =
-        event.levels?.let { Levels.planLine(it, Instruments.resolve(event.symbol)) }
+    /** M7 — the levels line (stop / target in the market's units). Shared with the server (v2.0). */
+    fun planLine(event: FireEvent): String? = AlertText.planLine(event)
 
-    fun body(event: FireEvent): String {
-        val main = "@ ${Condition.fmt(event.price)} — " + event.details.joinToString(" · ")
-        val plan = planLine(event)
-        val lines = ArrayList<String>()
-        lines += main
-        if (plan != null) lines += plan
-        if (event.gradeNotes.isNotEmpty()) lines += event.gradeNotes.joinToString("  ")
-        return lines.joinToString("\n")
-    }
+    /** v2.0 — same wording as the server's Telegram message, incl. the high-impact news warning. */
+    fun body(event: FireEvent): String = AlertText.body(event)
 
     /** True when the phone allows full-screen alarms (Android 14+ asks the user). */
     fun canFullScreen(context: Context): Boolean =

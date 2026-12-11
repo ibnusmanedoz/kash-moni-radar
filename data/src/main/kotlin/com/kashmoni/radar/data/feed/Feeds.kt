@@ -50,6 +50,11 @@ private typealias Fetch = suspend () -> List<Candle>
  */
 class MarketData(
     private val client: OkHttpClient = defaultClient(),
+    /**
+     * v2.0 — the server runs many users' alerts on the same markets: a fetch younger than this is
+     * reused (one download per market per wake-up). 0 on the phone = unchanged behaviour.
+     */
+    private val minCacheSec: Long = 0,
 ) {
     private val json = Json { ignoreUnknownKeys = true }
     private class Cached(val at: Long, val series: CandleSeries)
@@ -58,7 +63,8 @@ class MarketData(
     suspend fun candles(instrument: Instrument, timeframeMin: Int, limit: Int = 300, maxAgeSec: Long = 0): CandleSeries {
         val key = "${instrument.symbol}|$timeframeMin|$limit"
         val now = System.currentTimeMillis() / 1000
-        cache[key]?.let { if (maxAgeSec > 0 && now - it.at <= maxAgeSec) return it.series }
+        val age = maxOf(maxAgeSec, minCacheSec)
+        cache[key]?.let { if (age > 0 && now - it.at <= age) return it.series }
         val sym = instrument.feedSymbol
         val bars = when (instrument.feed) {
             FeedId.BINANCE_SPOT -> firstWorking(

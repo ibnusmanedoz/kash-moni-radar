@@ -20,6 +20,16 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import com.kashmoni.radar.app.billing.Billing
+import com.kashmoni.radar.app.server.ServerClient
+import com.kashmoni.radar.core.alert.Scoreboard
+import com.kashmoni.radar.core.server.MeReply
 import com.kashmoni.radar.core.market.Instruments
 import java.io.File
 import java.util.Calendar
@@ -129,6 +139,220 @@ object Radar {
             }
         }
         seedWatchlist()
+        // v2.0 — Pro (Google Play), server alerts and the scoreboard
+        Billing.init(app) { active, token -> onPlayPro(active, token) }
+        startServerSync()
+        startScoreKeeper()
+    }
+
+    // ------------------------------------------------------------------ v2.0 Pro
+    /** Free plan limits. */
+    const val FREE_ALERTS = 3
+    const val FREE_BACKTESTS = 3
+
+    /**
+     * The server address. Set once the server is deployed (Settings → Server alerts → address can
+     * override it, e.g. for testing).
+     */
+    const val DEFAULT_SERVER = ""
+
+    fun serverBase(): String = settings.value.serverUrl.ifBlank { DEFAULT_SERVER }
+
+    private val _server = MutableStateFlow<MeReply?>(null)
+    /** Last answer from the server about this install (Telegram linked, Pro, alerts running). */
+    val server: StateFlow<MeReply?> = _server
+    @Volatile var serverError: String? = null
+        private set
+
+    /** Pro from Google Play, the server's beta, or the last known state while offline. */
+    val isPro: StateFlow<Boolean> get() = _isPro
+    private val _isPro = MutableStateFlow(false)
+
+    private fun recomputePro() {
+        val play = Billing.pro.value
+        _isPro.value = (play ?: settings.value.proCached) || (_server.value?.let { it.beta || it.pro } == true)
+    }
+
+    private fun onPlayPro(active: Boolean, token: String) {
+        settings.update { it.copy(proCached = active, proToken = if (active) token else "") }
+        recomputePro()
+        if (active) io.launch { reportPro() }
+    }
+
+    private suspend fun reportPro() {
+        val s = settings.value
+        if (s.serverToken.isBlank() || s.proToken.isBlank()) return
+        try { client.pro(serverBase(), s.serverToken, s.proToken); refreshServer() } catch (_: Exception) { }
+    }
+
+    /** Asks the app to show the Pro sheet, with why ([reason]). */
+    private val _paywall = MutableStateFlow<String?>(null)
+    val paywall: StateFlow<String?> = _paywall
+    fun askPro(reason: String) { _paywall.value = reason }
+    fun closePaywall() { _paywall.value = null }
+
+    /** Free plan: may one more alert be switched on? Shows the Pro sheet when not. */
+    fun canEnableAnother(exceptId: String? = null): Boolean {
+        if (_isPro.value) return true
+        val on = alerts.rules.value.count { it.enabled && it.id != exceptId }
+        if (on < FREE_ALERTS) return true
+        askPro("The free plan runs $FREE_ALERTS alerts at a time. Pro runs as many as you like.")
+        return false
+    }
+
+    /** Free plan: counts a backtest; false (and the Pro sheet) when today's are used up. */
+    fun useBacktest(): Boolean {
+        if (_isPro.value) return true
+        val day = System.currentTimeMillis() / 86_400_000L
+        val s = settings.value
+        val used = if (s.backtestDay == day) s.backtestCount else 0
+        if (used >= FREE_BACKTESTS) {
+            askPro("The free plan includes $FREE_BACKTESTS backtests a day. Pro backtests without limits.")
+            return false
+        }
+        settings.update { it.copy(backtestDay = day, backtestCount = used + 1) }
+        return true
+    }
+
+    /** Free plan: Pro-only features call this; false (and the Pro sheet) when not Pro. */
+    fun requirePro(feature: String): Boolean {
+        if (_isPro.value) return true
+        askPro("$feature is part of Radar Pro.")
+        return false
+    }
+
+    // ------------------------------------------------------------------ v2.0 server alerts
+    private val client = ServerClient()
+
+    /** True when alerts run on the server and the phone can rest. */
+    fun serverRunsAlerts(): Boolean {
+        val s = settings.value
+        return s.serverOn && s.serverToken.isNotBlank() && _isPro.value && _server.value?.linked == true
+    }
+
+    /** Registers this install (once) and returns the Telegram link to open. */
+    suspend fun connectServer(): String {
+        val base = serverBase()
+        var s = settings.value
+        if (s.serverToken.isBlank()) {
+            val r = client.register(base)
+            settings.update { it.copy(serverToken = r.token, serverUserId = r.userId) }
+            s = settings.value
+        }
+        val me = client.me(base, s.serverToken)
+        _server.value = me
+        recomputePro()
+        if (s.proToken.isNotBlank()) reportPro()
+        return me.linkUrl
+    }
+
+    suspend fun refreshServer() {
+        val s = settings.value
+        if (s.serverToken.isBlank()) return
+        try {
+            _server.value = client.me(serverBase(), s.serverToken)
+            serverError = null
+        } catch (e: Exception) {
+            serverError = e.message
+            if (e.message == "not registered") settings.update { it.copy(serverToken = "", serverUserId = "") }
+        }
+        recomputePro()
+    }
+
+    suspend fun setServerOn(on: Boolean) {
+        settings.update { it.copy(serverOn = on) }
+        val s = settings.value
+        if (s.serverToken.isNotBlank()) {
+            try { client.active(serverBase(), s.serverToken, on) } catch (_: Exception) { }
+            if (on) syncNow()
+        }
+        refreshServer()
+    }
+
+    suspend fun testServer(): String {
+        val s = settings.value
+        return try {
+            val r = client.test(serverBase(), s.serverToken)
+            if (r.ok) "Sent — check Telegram." else "Failed: ${r.message}"
+        } catch (e: Exception) {
+            "Failed: ${e.message}"
+        }
+    }
+
+    suspend fun syncNow() {
+        val s = settings.value
+        if (!s.serverOn || s.serverToken.isBlank() || !_isPro.value) return
+        try {
+            client.sync(serverBase(), s.serverToken, alerts.rules.value, s)
+            serverError = null
+        } catch (e: Exception) {
+            serverError = e.message
+        }
+    }
+
+    /** Server fires → the Journal (so the scoreboard and journal cover them too). */
+    suspend fun pullServerFires() {
+        val s = settings.value
+        if (s.serverToken.isBlank()) return
+        try {
+            val list = client.fires(serverBase(), s.serverToken, s.lastServerFire)
+            if (list.isEmpty()) return
+            val known = log.events.value.map { it.id }.toSet()
+            list.sortedBy { it.firedAt }.filter { it.id !in known }.forEach { log.add(it.copy(fromServer = true)) }
+            settings.update { it.copy(lastServerFire = maxOf(it.lastServerFire, list.maxOf { e -> e.firedAt })) }
+        } catch (_: Exception) { }
+    }
+
+    @OptIn(FlowPreview::class)
+    private fun startServerSync() {
+        io.launch {
+            Billing.pro.collect { recomputePro() }
+        }
+        io.launch {
+            settings.settings.collect { recomputePro() }
+        }
+        // alerts or the settings they use changed → send them to the server (3 s after the last change)
+        io.launch {
+            combine(alerts.rules, settings.settings) { r, st -> Triple(r, st.serverOn, st.alertTfs to st.newsBeforeMin) }
+                .distinctUntilChanged()
+                .drop(1)
+                .debounce(3_000)
+                .collect { syncNow() }
+        }
+        // status + server fires every 2 minutes while the app is alive
+        io.launch {
+            while (true) {
+                refreshServer()
+                pullServerFires()
+                delay(120_000)
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ v2.0 scoreboard
+    /** Settles fired alerts from the candles after them (their own plan, whether taken or not). */
+    suspend fun refreshScoreboard() {
+        val now = System.currentTimeMillis() / 1000
+        val todo = Scoreboard.pending(log.events.value, now).filter { now - it.firedAt >= it.timeframeMin * 60L }
+        for ((key, group) in todo.groupBy { it.symbol to it.timeframeMin }) {
+            val inst = Instruments.resolve(key.first) ?: continue
+            val series = try { market.candles(inst, key.second, limit = 1000) } catch (_: Exception) { continue }
+            for (e in group) {
+                Scoreboard.settle(e, series)?.let { done ->
+                    log.edit(e.id) { it.copy(autoHow = done.autoHow, autoR = done.autoR, autoAt = done.autoAt) }
+                }
+            }
+        }
+    }
+
+    private fun startScoreKeeper() {
+        io.launch {
+            delay(5_000)
+            while (true) {
+                try { refreshScoreboard() } catch (_: Exception) { }
+                delay(15 * 60_000L)
+            }
+        }
     }
 
     // ------------------------------------------------------------------ watchlist

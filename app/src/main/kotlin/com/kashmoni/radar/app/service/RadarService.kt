@@ -115,6 +115,11 @@ class RadarService : Service() {
         fun start(context: Context) {
             Radar.init(context)
             if (Radar.alerts.enabledCount() == 0) return
+            // v2.0: the server runs the alerts → the phone rests (unless you asked for both)
+            if (Radar.serverRunsAlerts() && !Radar.settings.value.phoneAlsoOn) {
+                if (isRunning) runCatching { stop(context) }
+                return
+            }
             ContextCompat.startForegroundService(context, Intent(context, RadarService::class.java))
         }
 

@@ -198,12 +198,14 @@ fun AlertBuilderScreen(initial: AlertRule, onClose: () -> Unit) {
                     val changed = !isNew && (rule.symbol != initial.symbol || rule.timeframeMin != initial.timeframeMin ||
                         rule.conditions != initial.conditions || rule.trigger != initial.trigger ||
                         rule.confirm != initial.confirm || rule.step2 != initial.step2)
-                    val toSave = rule.copy(
+                    val wanted = rule.copy(
                         name = name,
                         symbol = inst!!.symbol,
                         lastFiredBar = if (changed) 0 else rule.lastFiredBar,
                         fireCount = if (changed && !rule.repeat) 0 else rule.fireCount,
                     )
+                    // v2.0 free plan: saved, but switched off when the free alert slots are full
+                    val toSave = if (wanted.enabled && !Radar.canEnableAnother(wanted.id)) wanted.copy(enabled = false) else wanted
                     Radar.alerts.upsert(toSave)
                     Radar.addToWatchlist(toSave.symbol)
                     Radar.engine.reset()
