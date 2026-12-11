@@ -16,7 +16,12 @@ Repo: github.com/ibnusmanedoz/kash-moni-radar (public). Local clone on the phone
 - Never write to `/tmp` on Termux; use repo-local log files (they are gitignored via `*.log`).
 
 ## Version
-- 2.1.0 / versionCode 34 (2026-12-11). Last release on `latest`: 2.0.3.
+- 2.1.0 / versionCode 34 (2026-12-11). **Live**: CI run 86 green, APK 7,739,572 B on the rolling
+  `latest` release (verified versionName 2.1.0 inside the APK). Copy on the phone:
+  `~/storage/downloads/KashMoniRadar-2.1.0.apk`.
+- Server: droplet 134.209.20.82 (sslip.io, `ssh vps`) redeployed to 2.1.0 the same day —
+  journal says "server alerts free"; `RADAR_BETA` removed from `/etc/radar/radar.env`
+  (backup `/root/radar.env.bak-*`). Deploy = `ssh vps bash /opt/radar/dist/update.sh`.
 
 ## Recent changes (newest first)
 - 2026-12-11 — **v2.1.0: Google Play payment removed.** Deleted `billing/Billing.kt`,
@@ -35,5 +40,6 @@ Repo: github.com/ibnusmanedoz/kash-moni-radar (public). Local clone on the phone
 - USER: in Play Console remove the `radar_pro_monthly` subscription + IAP declaration and decide
   what to do about existing subscribers (cancel / refund).
 - USER: move `GITHUB_TOKEN` out of `~/.bashrc` into `~/.kashmoni/secrets.env`.
-- Optional: redeploy the droplet server with the v2.1.0 jar (`deploy/setup.sh`) and retire the old
-  `RADAR_PLAY_SA` / `RADAR_BETA` / `RADAR_PRO_USERS` variables from `radar.env`.
+- Done 2026-12-11: droplet redeployed to 2.1.0 and the old Play env vars retired.
+- Check Play Console > Monetise: the `radar_pro_monthly` product must be gone before the next
+  bundle upload, or Play review will still ask for the billing declaration.
