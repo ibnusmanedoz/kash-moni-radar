@@ -51,7 +51,11 @@ fun ProCard() {
                     Text(price?.let { "Get Pro · $it a month" } ?: "Get Pro")
                 }
             }
-            TextButton(onClick = { Billing.refresh() }) { Text("Restore purchase") }
+            val scope = rememberCoroutineScope()
+            TextButton(onClick = {
+                Billing.refresh()
+                scope.launch { Radar.ensureRegistered(); Radar.refreshServer() }
+            }) { Text("Restore purchase / check again") }
         }
     }
 }
@@ -95,7 +99,6 @@ fun ServerAlertsCard() {
                 Button(
                     enabled = !busy,
                     onClick = {
-                        if (!Radar.requirePro("Server alerts")) return@Button
                         busy = true
                         scope.launch {
                             note = try {
