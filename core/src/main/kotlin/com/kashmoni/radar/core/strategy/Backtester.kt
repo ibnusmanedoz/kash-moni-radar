@@ -4,6 +4,8 @@ import com.kashmoni.radar.core.alert.Condition
 import com.kashmoni.radar.core.alert.StructureExits
 import com.kashmoni.radar.core.indicators.Atr
 import com.kashmoni.radar.core.indicators.Series
+import com.kashmoni.radar.core.market.FeedId
+import com.kashmoni.radar.core.market.Instrument
 import com.kashmoni.radar.core.market.MarketClass
 import com.kashmoni.radar.core.model.CandleSeries
 import kotlin.math.max
@@ -27,6 +29,13 @@ object Backtester {
         MarketClass.SYNTHETICS -> 0.03
         MarketClass.INDICES -> 0.02         // ~1-3 pt spread on US30/US100/GER40
     }
+
+    /**
+     * v2.2 — the same, but for an instrument that pays exchange fees instead of a broker spread:
+     * Bybit's gold/silver perps cost ~0.10% round trip, not the 0.035% spot-metal spread.
+     */
+    fun costPct(inst: Instrument): Double =
+        if (inst.feed == FeedId.BYBIT) 0.10 else costPct(inst.market)
 
     data class Trade(val entryBar: Int, val exitBar: Int, val r: Double)
 

@@ -376,6 +376,12 @@ private fun ManualListDialog(selected: List<String>, onSave: (List<String>) -> U
         title = { Text("My watchlist (${picked.size})") },
         text = {
             Column(Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState())) {
+                // v2.2 — one tap fills the list with the 26 markets the 4h Donchian edge was
+                // measured on (23 crypto perps + Bybit's gold/silver perps). Still just a tick list:
+                // nothing alerts or scans until the user saves and turns it on.
+                TextButton(
+                    onClick = { picked = picked + Instruments.trendBasket.filter { Instruments.resolve(it) != null } },
+                ) { Text("+ Trend basket (26 markets)", fontSize = 13.sp) }
                 MarketClass.entries.forEach { cls ->
                     val list = grouped[cls].orEmpty()
                     if (list.isEmpty()) return@forEach

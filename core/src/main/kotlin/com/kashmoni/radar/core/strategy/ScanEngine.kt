@@ -2,6 +2,7 @@ package com.kashmoni.radar.core.strategy
 
 import com.kashmoni.radar.core.alert.StrategyWatch
 import com.kashmoni.radar.core.alert.WatchLevel
+import com.kashmoni.radar.core.market.FeedId
 import com.kashmoni.radar.core.market.Instrument
 import com.kashmoni.radar.core.market.MarketClass
 import com.kashmoni.radar.core.market.Session
@@ -250,7 +251,7 @@ object ScanEngine {
             val state = MarketReader.read(entry, trend, bag.btc4h) ?: continue
             for (d in Direction.entries) {
                 if (!Ranker.isLegal(s, instrument, d, state)) continue
-                val bt = Backtester.run(entry, s.conditions(d), d, s.stopAtr, s.targetR, s.maxBars, Backtester.costPct(instrument.market))
+                val bt = Backtester.run(entry, s.conditions(d), d, s.stopAtr, s.targetR, s.maxBars, Backtester.costPct(instrument))
                 Ranker.score(s, instrument, d, state, bt)?.let { out += it }
             }
         }
@@ -297,7 +298,7 @@ object ScanEngine {
         var best: Candidate? = null
         for (d in Direction.entries) {
             if (!Ranker.isLegal(strategy, instrument, d, state)) continue
-            val bt = Backtester.run(entry, strategy.conditions(d), d, strategy.stopAtr, strategy.targetR, strategy.maxBars, Backtester.costPct(instrument.market))
+            val bt = Backtester.run(entry, strategy.conditions(d), d, strategy.stopAtr, strategy.targetR, strategy.maxBars, Backtester.costPct(instrument))
             val c = Ranker.score(strategy, instrument, d, state, bt) ?: continue
             if (best == null || c.score > best!!.score) best = c
         }
@@ -365,9 +366,16 @@ object ScanEngine {
         MarketClass.CRYPTO_SPOT, MarketClass.CRYPTO_FUT, MarketClass.SYNTHETICS -> true
     }
 
+    /**
+     * v2.2 — the same question for one instrument. A Bybit metal perp (gold/silver) is open around
+     * the clock, weekends included, unlike the spot metal behind it.
+     */
+    fun tradesIn(inst: Instrument, session: Session): Boolean =
+        if (inst.feed == FeedId.BYBIT) true else tradesIn(inst.market, session)
+
     /** S5 — only the markets that are actually open in [session], capped by [cap]. */
     fun sessionScope(instruments: List<Instrument>, session: Session, cap: Int = MARKET_CAP): List<Instrument> =
-        fairTake(instruments.filter { tradesIn(it.market, session) }.distinctBy { it.symbol }, cap(cap))
+        fairTake(instruments.filter { tradesIn(it, session) }.distinctBy { it.symbol }, cap(cap))
 
     /**
      * S5 — the watchlist: only the symbols the user actually follows ([symbols] comes from the

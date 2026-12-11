@@ -165,8 +165,11 @@ object Levels {
         series: CandleSeries,
         market: MarketClass,
         index: Int = series.size - 1,
+        /** v2.2 — override the market's default cost (a Bybit perp pays fees, not a broker spread). */
+        costPct: Double? = null,
     ): LevelSet? {
         val atr = atrAt(series, index) ?: return null
+        val cost = costPct ?: Backtester.costPct(market)
         val entry = series.closes[index]
         if (entry <= 0.0) return null
         // Structure strategies: the same per-bar stop/target the backtest used (no ATR multiples).
@@ -179,7 +182,7 @@ object Levels {
             return LevelSet(
                 buy = buy, signalEntry = entry, entry = entry, stop = stop, target = entry, atr = atr,
                 stopAtr = abs(entry - stop) / atr, targetR = 0.0,
-                costPct = Backtester.costPct(market), maxBars = strategy.maxBars, exitWhen = exitRule,
+                costPct = cost, maxBars = strategy.maxBars, exitWhen = exitRule,
             )
         }
         if (structure != null) {
@@ -192,7 +195,7 @@ object Levels {
             return LevelSet(
                 buy = buy, signalEntry = entry, entry = entry, stop = stop, target = target, atr = atr,
                 stopAtr = r / atr, targetR = abs(target - entry) / r,
-                costPct = Backtester.costPct(market), maxBars = strategy.maxBars,
+                costPct = cost, maxBars = strategy.maxBars,
             )
         }
         val risk = strategy.stopAtr * atr
@@ -207,7 +210,7 @@ object Levels {
             atr = atr,
             stopAtr = strategy.stopAtr,
             targetR = strategy.targetR,
-            costPct = Backtester.costPct(market),
+            costPct = cost,
             maxBars = strategy.maxBars,
         )
     }

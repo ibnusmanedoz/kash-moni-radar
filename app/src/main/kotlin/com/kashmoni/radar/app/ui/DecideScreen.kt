@@ -221,6 +221,7 @@ fun DecideScreen(onSetAlert: (AlertRule) -> Unit, onPlan: (PlanSeed) -> Unit = {
                     defaultCadence = st.headerTf.minutes,
                     picksNow = recommendations.size,
                 )
+                BasketWatchCard()
                 if (heldBack.isNotEmpty()) {
                     TextButton(onClick = { showAll = !showAll }) {
                         Text(if (showAll) "Hide the ${heldBack.size} setups not recommended" else "Show ${heldBack.size} more setups (not recommended)")

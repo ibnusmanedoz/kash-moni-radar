@@ -30,7 +30,9 @@ import com.kashmoni.radar.core.alert.AlertRule
 import com.kashmoni.radar.core.alert.StrategyWatch
 import com.kashmoni.radar.core.alert.Trigger
 import com.kashmoni.radar.core.alert.WatchLevel
+import com.kashmoni.radar.core.market.Instruments
 import com.kashmoni.radar.core.market.Timeframe
+import com.kashmoni.radar.core.strategy.Strategies
 import com.kashmoni.radar.core.strategy.StrategyDef
 import java.util.UUID
 
@@ -48,8 +50,10 @@ fun strategyWatchRule(
     level: WatchLevel = WatchLevel.FIT_NOW,
     cadenceMin: Int = 15,
     bars: Int = 1000,
+    /** v2.2 — a stable id lets a bulk action replace its own rule instead of piling up duplicates. */
+    id: String = UUID.randomUUID().toString(),
 ): AlertRule = AlertRule(
-    id = UUID.randomUUID().toString(),
+    id = id,
     name = if (strategy == null) "Any set-up · $symbol" else "${strategy.name} available · $symbol",
     symbol = symbol,
     timeframeMin = cadenceMin,
@@ -144,6 +148,47 @@ fun WatchCard(
             )
         }
         Hint("It speaks once, then stops. Open the watch in Alerts to re-arm it or make it repeat.")
+    }
+}
+
+/**
+ * v2.2 — "watch the whole trend basket" in one tap: one strategy watch per basket market, saved with
+ * a stable rule id so a second tap replaces rather than duplicates. 26 markets checked on every 4h
+ * close is 26 fetches per four hours; every rule shows up in Alerts and can be switched off there.
+ */
+@Composable
+fun BasketWatchCard(strategyId: String = "h4-donchian") {
+    val strategy = Strategies.byId(strategyId) ?: return
+    val symbols = remember { Instruments.trendBasket.filter { Instruments.resolve(it) != null } }
+    var saved by remember { mutableStateOf(0) }
+    SectionCard(title = "Watch the trend basket", accent = SignalTeal) {
+        Text(
+            "The ${symbols.size} markets the ${strategy.name} edge was measured on: 23 crypto perpetuals " +
+                "plus Bybit's gold and silver perps, which trade around the clock, weekends included.",
+            fontSize = 13.sp,
+            lineHeight = 18.sp,
+        )
+        Button(
+            onClick = {
+                symbols.forEach { sym ->
+                    Radar.alerts.upsert(
+                        strategyWatchRule(
+                            symbol = sym,
+                            strategy = strategy,
+                            level = WatchLevel.FIT_NOW,
+                            cadenceMin = 240,
+                            id = "basket-${strategy.id}-$sym",
+                        ),
+                    )
+                    Radar.addToWatchlist(sym)
+                }
+                Radar.engine.reset()
+                saved = symbols.size
+            },
+        ) {
+            Text(if (saved > 0) "Watching ${saved} markets" else "Watch ${strategy.name} on all ${symbols.size}")
+        }
+        Hint("It speaks once per market, then stops. Manage them in Alerts — switch off the ones you don't want.")
     }
 }
 

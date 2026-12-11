@@ -19,6 +19,7 @@ import com.kashmoni.radar.core.alert.StrategyWatch
 import com.kashmoni.radar.core.alert.WatchLevel
 import com.kashmoni.radar.core.market.Timeframe
 import com.kashmoni.radar.core.news.NewsCalendar
+import com.kashmoni.radar.core.strategy.Backtester
 import com.kashmoni.radar.core.strategy.Direction
 import com.kashmoni.radar.core.strategy.ScanEngine
 import com.kashmoni.radar.core.strategy.Strategies
@@ -185,7 +186,7 @@ class AlertEngine(
         // has no exit rule, so it carries none rather than a made-up one.
         val levels = rule.strategyId
             ?.let { id -> Strategies.byId(id) }
-            ?.let { st -> Levels.fromStrategy(st, buy, judged, instrument.market) }
+            ?.let { st -> Levels.fromStrategy(st, buy, judged, instrument.market, costPct = Backtester.costPct(instrument)) }
         val grade = Grader.grade(judged, buy, htf, btc)
         val min = rule.minGrade
         if (min != null && (grade == null || !grade.grade.atLeast(min))) return
@@ -270,7 +271,7 @@ class AlertEngine(
             val bt = hit.backtest
             // M7 — levels from the strategy that just became available, on its own entry timeframe.
             val levels = bag[hit.strategy.entryTf.first().minutes]
-                ?.let { Levels.fromStrategy(hit.strategy, hit.direction == Direction.LONG, it, instrument.market) }
+                ?.let { Levels.fromStrategy(hit.strategy, hit.direction == Direction.LONG, it, instrument.market, costPct = Backtester.costPct(instrument)) }
 
             val out = AlertEvaluator.Outcome(
                 fired = true,

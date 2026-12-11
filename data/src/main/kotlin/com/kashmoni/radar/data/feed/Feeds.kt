@@ -83,6 +83,14 @@ class MarketData(
                 ),
             )
             FeedId.DERIV -> deriv(sym, timeframeMin, limit)
+            // v2.2 — Bybit-first instruments (gold/silver USDT perps). Binance has no such futures,
+            // so Bybit leads and Binance is only the back-up.
+            FeedId.BYBIT -> firstWorking(
+                listOf(
+                    "Bybit perps" to suspend { bybit("linear", sym, timeframeMin, limit) },
+                    "Binance futures" to suspend { binance("https://fapi.binance.com", "/fapi/v1/klines", sym, timeframeMin, limit) },
+                ),
+            )
         }
         if (bars.isEmpty()) throw FeedException("${instrument.symbol}: no candles returned")
         val series = CandleSeries(instrument.symbol, timeframeMin, bars.sortedBy { it.timeSec })
@@ -104,6 +112,7 @@ class MarketData(
         checks += "Deriv · R_50 (synthetics)" to suspend { deriv("R_50", tf, 5) }
         checks += "Deriv · EURUSD" to suspend { deriv("frxEURUSD", tf, 5) }
         checks += "Deriv · XAUUSD" to suspend { deriv("frxXAUUSD", tf, 5) }
+        checks += "Bybit · XAUUSDT perp (gold)" to suspend { bybit("linear", "XAUUSDT", tf, 5) }
         return checks.map { (name, fetch) ->
             try {
                 val bars = fetch()

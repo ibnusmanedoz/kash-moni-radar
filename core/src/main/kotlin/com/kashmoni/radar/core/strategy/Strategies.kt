@@ -218,12 +218,12 @@ object Strategies {
         // None is promised to work: the evidence gate judges each one per market like every other.
         StrategyDef(
             id = "h4-donchian", name = "4h Donchian Trend",
-            summary = "Turtle-style: the 4h close breaks the 55-bar high (low) while price is on the right side of the EMA200. Wide stop, 3R target, holds up to 10 days.",
+            summary = "Turtle-style: the 4h close breaks the 55-bar high (low) while price is on the right side of the EMA200. Tight 1.5xATR stop, 5R target, holds up to ~27 days. Measured on the trend basket (Dec 2026): the 5R target beats 3R and 2R, and trailing stops are worse.",
             markets = HTF_MARKETS, entryTf = listOf(Timeframe.H4), trendTf = Timeframe.D1,
             likes = TREND + HTF + setOf("normal", "wild"), avoids = setOf("ranging", "quiet"),
             long = listOf(Condition.RangeBreak(55, Cross.ABOVE), Condition.PriceMaCompare(200, Compare.GREATER, MaKind.EMA)),
             short = listOf(Condition.RangeBreak(55, Cross.BELOW), Condition.PriceMaCompare(200, Compare.LESS, MaKind.EMA)),
-            stopAtr = 2.0, targetR = 3.0, maxBars = 60,
+            stopAtr = 1.5, targetR = 5.0, maxBars = 160,
         ),
         StrategyDef(
             id = "d1-breakout", name = "Daily 20-Day Breakout",

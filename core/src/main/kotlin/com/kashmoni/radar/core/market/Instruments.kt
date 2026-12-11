@@ -13,7 +13,7 @@ enum class MarketClass(val label: String, val shortAllowed: Boolean) {
 }
 
 /** Where the candles come from. All public market data — no keys, no accounts. */
-enum class FeedId { BINANCE_SPOT, BINANCE_FUTURES, DERIV }
+enum class FeedId { BINANCE_SPOT, BINANCE_FUTURES, BYBIT, DERIV }
 
 /**
  * A tradable symbol as the user knows it (MT5-style name) plus where to fetch it.
@@ -60,6 +60,14 @@ object Instruments {
 
     private fun metal(sym: String, label: String, digits: Int) =
         Instrument(sym, label, MarketClass.METALS, FeedId.DERIV, "frx$sym", digits)
+
+    /**
+     * v2.2 — a metal quoted as a USDT perpetual on Bybit (XAUUSDT, XAGUSDT, XAUTUSDT). Same
+     * instrument as [metal] to the trader, but it comes from the exchange feed and trades around the
+     * clock, weekends included — no Deriv connection needed.
+     */
+    private fun metalPerp(base: String, label: String, digits: Int = 2) =
+        Instrument("$base.P", label, MarketClass.METALS, FeedId.BYBIT, base, digits)
 
     private fun synth(sym: String, label: String, digits: Int = 2) =
         Instrument(sym, label, MarketClass.SYNTHETICS, FeedId.DERIV, sym, digits)
@@ -168,6 +176,40 @@ object Instruments {
         synth("stpRNG3", "Step Index 300", 1),
         synth("stpRNG4", "Step Index 400", 1),
         synth("stpRNG5", "Step Index 500", 1),
+
+        // ---- v2.2 (Dec 2026): the "trend basket". These are the markets the 4h Donchian edge was
+        // measured on — 4h Donchian 55 + EMA200, 1.5xATR stop, 5R target, ~27-day time-out. The
+        // gold/silver entries are Bybit USDT perps, so they trade around the clock (weekends too)
+        // and do not depend on the Deriv feed.
+        metalPerp("XAUUSDT", "Gold (Bybit perp)"),
+        metalPerp("XAGUSDT", "Silver (Bybit perp)", 3),
+        metalPerp("XAUTUSDT", "Tether Gold (Bybit perp)"),
+        perp("DOTUSDT", "Polkadot perpetual", 3),
+        perp("LTCUSDT", "Litecoin perpetual"),
+        perp("ATOMUSDT", "Cosmos perpetual", 3),
+        perp("NEARUSDT", "NEAR perpetual", 4),
+        perp("AAVEUSDT", "Aave perpetual"),
+        perp("ENAUSDT", "Ethena perpetual", 4),
+        perp("ALGOUSDT", "Algorand perpetual", 4),
+        perp("UMAUSDT", "UMA perpetual", 3),
+        perp("STRKUSDT", "Starknet perpetual", 4),
+        perp("HYPEUSDT", "Hyperliquid perpetual", 3),
+        perp("ZECUSDT", "Zcash perpetual"),
+        perp("1000PEPEUSDT", "PEPE (1000) perpetual", 5),
+        perp("WOOUSDT", "WOO perpetual", 5),
+    )
+
+    /**
+     * v2.2 — the trend basket in one list: 23 crypto perpetuals + 3 Bybit metal perps (26 markets).
+     * The watchlist dialog fills itself with these in one tap; nothing is scanned or alerted on
+     * until the user turns it on.
+     */
+    val trendBasket: List<String> = listOf(
+        "BTCUSDT.P", "ETHUSDT.P", "SOLUSDT.P", "BNBUSDT.P", "XRPUSDT.P", "ADAUSDT.P",
+        "DOGEUSDT.P", "LINKUSDT.P", "AVAXUSDT.P", "DOTUSDT.P", "LTCUSDT.P", "ATOMUSDT.P",
+        "NEARUSDT.P", "SUIUSDT.P", "AAVEUSDT.P", "ENAUSDT.P", "ALGOUSDT.P", "UMAUSDT.P",
+        "STRKUSDT.P", "HYPEUSDT.P", "ZECUSDT.P", "1000PEPEUSDT.P", "WOOUSDT.P",
+        "XAUUSDT.P", "XAGUSDT.P", "XAUTUSDT.P",
     )
 
     /**

@@ -16,6 +16,8 @@ Repo: github.com/ibnusmanedoz/kash-moni-radar (public). Local clone on the phone
 - Never write to `/tmp` on Termux; use repo-local log files (they are gitignored via `*.log`).
 
 ## Version
+- 2.2.0 / versionCode 35 (2026-12-11) — trend basket + Bybit gold/silver feed + measured 4h
+  Donchian exits. CI green, APK on the rolling `latest` release.
 - 2.1.0 / versionCode 34 (2026-12-11). **Live**: CI run 86 green, APK 7,739,572 B on the rolling
   `latest` release (verified versionName 2.1.0 inside the APK). Copy on the phone:
   `~/storage/downloads/KashMoniRadar-2.1.0.apk`.
@@ -24,6 +26,18 @@ Repo: github.com/ibnusmanedoz/kash-moni-radar (public). Local clone on the phone
   (backup `/root/radar.env.bak-*`). Deploy = `ssh vps bash /opt/radar/dist/update.sh`.
 
 ## Recent changes (newest first)
+- 2026-12-11 — **v2.2.0: the trend basket.** `Instruments`: new `FeedId.BYBIT`, `metalPerp()` and 16
+  new catalogue entries — Bybit's `XAUUSDT.P` / `XAGUSDT.P` / `XAUTUSDT.P` (MarketClass.METALS, fed
+  by Bybit) plus 13 crypto perps (DOT, LTC, ATOM, NEAR, AAVE, ENA, ALGO, UMA, STRK, HYPE, ZEC,
+  1000PEPE, WOO); `Instruments.trendBasket` = the 26 measured markets. `Feeds.kt`: BYBIT branch
+  (Bybit perps first, Binance futures as back-up) + a "Bybit · XAUUSDT perp (gold)" feed-health
+  check. `Backtester.costPct(inst)` charges exchange fees (0.10%) for Bybit-fed instruments;
+  `Levels.fromStrategy` takes an optional `costPct`; `AlertEngine` passes it. `ScanEngine.tradesIn(inst)`
+  treats a Bybit metal perp as 24/7 (session scans no longer skip gold on weekends).
+  `Strategies`: `h4-donchian` now 1.5xATR stop / 5R target / 160 bars (was 2.0 / 3R / 60) — the
+  measured best of the Dec 2026 edge scan. UI: "+ Trend basket (26 markets)" in the watchlist dialog
+  (ScanScreen) and a `BasketWatchCard` on Decide that saves one stable-id strategy watch per market.
+  `:core:test` 161 green locally; app module verified by CI.
 - 2026-12-11 — **v2.1.0: Google Play payment removed.** Deleted `billing/Billing.kt`,
   `ui/ProSheet.kt`, `ui/ProSettings.kt` (cards moved to new `ui/ServerSettings.kt`),
   `server/PlayVerifier.kt`, the `/v1/pro` endpoint and all Pro fields in `AlertRule`/`AppSettings`/
@@ -37,6 +51,8 @@ Repo: github.com/ibnusmanedoz/kash-moni-radar (public). Local clone on the phone
 - The app module has no local compile check; watch the CI run after every push.
 
 ## Next steps / pending
+- Edge-scan idea still untested: only take the strongest 2–3 breakouts per week (cross-sectional
+  selection by trend strength) — see `~/KashMoniProjects/_logs/edgescan/CONCLUSION.md` round 2.
 - USER: in Play Console remove the `radar_pro_monthly` subscription + IAP declaration and decide
   what to do about existing subscribers (cancel / refund).
 - USER: move `GITHUB_TOKEN` out of `~/.bashrc` into `~/.kashmoni/secrets.env`.

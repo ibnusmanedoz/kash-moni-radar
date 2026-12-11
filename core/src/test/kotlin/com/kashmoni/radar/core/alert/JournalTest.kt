@@ -1,6 +1,7 @@
 package com.kashmoni.radar.core.alert
 
 import com.kashmoni.radar.core.market.Instruments
+import com.kashmoni.radar.core.market.FeedId
 import com.kashmoni.radar.core.market.MarketClass
 import com.kashmoni.radar.core.market.Session
 import com.kashmoni.radar.core.strategy.ScanEngine
@@ -197,11 +198,15 @@ class ScanScopeTest {
         assertTrue(asian.isNotEmpty())
         assertTrue(
             asian.all {
-                it.market == MarketClass.CRYPTO_SPOT || it.market == MarketClass.CRYPTO_FUT || it.market == MarketClass.SYNTHETICS
+                it.market == MarketClass.CRYPTO_SPOT || it.market == MarketClass.CRYPTO_FUT ||
+                    it.market == MarketClass.SYNTHETICS || it.feed == FeedId.BYBIT
             },
         )
         assertTrue(ScanEngine.tradesIn(MarketClass.FOREX, Session.ASIAN).not())
         assertTrue(ScanEngine.tradesIn(MarketClass.SYNTHETICS, Session.ASIAN))
+        // v2.2 — a Bybit metal perp trades around the clock; the spot metal behind it does not.
+        assertTrue(ScanEngine.tradesIn(Instruments.resolve("XAUUSDT.P")!!, Session.ASIAN))
+        assertTrue(ScanEngine.tradesIn(MarketClass.METALS, Session.ASIAN).not())
     }
 
     @Test
