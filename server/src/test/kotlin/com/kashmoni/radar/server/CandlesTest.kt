@@ -39,7 +39,20 @@ class CandlesTest {
         assertEquals(200, second.bars.size)
         assertEquals("H4", second.tf)
         assertEquals(240, second.tfMin)
-        assertEquals("XAUUSDT", second.symbol)
+        // v2.3.1 — the reply names the catalogue symbol, and XAUUSDT is the Bybit metal perp XAUUSDT.P.
+        assertEquals("XAUUSDT.P", second.symbol)
+    }
+
+    /** v2.3.1 — a trader typing the exchange's spelling gets the very same market, one download. */
+    @Test
+    fun `the exchange spelling and the catalogue spelling are one market`() = runBlocking {
+        val f = Fixture()
+        val typed = f.service.get("xauusdt", "H4", 200)
+        val catalogue = f.service.get("XAUUSDT.P", "H4", 200)
+        assertEquals("XAUUSDT.P", typed.symbol)
+        assertEquals(1, f.calls)
+        assertTrue(catalogue.cached)
+        assertEquals("XAUUSDT.P", catalogue.symbol)
     }
 
     @Test

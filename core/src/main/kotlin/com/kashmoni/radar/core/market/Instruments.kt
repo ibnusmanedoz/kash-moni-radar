@@ -236,6 +236,16 @@ object Instruments {
     private val binancePair = Regex("^[A-Z0-9]{2,15}(USDT|USDC|FDUSD|BTC|ETH)$")
 
     /**
+     * v2.3.1 — the exchange's own symbol also answers for the metals: they are quoted as USDT
+     * perpetuals on Bybit (feed symbol XAUUSDT, XAGUSDT, XAUTUSDT) while the catalogue keeps the
+     * ".P" suffix so the market class stays clear. Typing either spelling works, e.g. in the candles
+     * endpoint or a hand-typed watchlist row. Only Bybit-feed instruments are aliased, so a plain
+     * crypto pair still means spot, exactly as it always has.
+     */
+    private val byExchangeSymbol: Map<String, Instrument> =
+        all.filter { it.feed == FeedId.BYBIT }.associate { it.feedSymbol.uppercase() to it }
+
+    /**
      * Catalog lookup, plus any other Binance pair typed by the user:
      * "PEPEUSDT" → spot, "PEPEUSDT.P" → perpetual futures.
      */
@@ -244,6 +254,7 @@ object Instruments {
         bySymbol[s]?.let { return it }
         val upper = s.uppercase()
         bySymbol[upper]?.let { return it }
+        byExchangeSymbol[upper]?.let { return it }
         if (upper.endsWith(".P")) {
             val base = upper.removeSuffix(".P")
             if (binancePair.matches(base)) return perp(base, "$base perpetual", 0)

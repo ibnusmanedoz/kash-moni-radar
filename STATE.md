@@ -16,7 +16,11 @@ Repo: github.com/ibnusmanedoz/kash-moni-radar (public). Local clone on the phone
 - Never write to `/tmp` on Termux; use repo-local log files (they are gitignored via `*.log`).
 
 ## Version
-- 2.3.0 / versionCode 37 (2026-12-11) — Chart tab + `/v1/candles` (commit 7d0b748). CI run pending.
+- 2.3.1 / versionCode 38 (2026-12-11) — chart cache keyed by market+tf, metal symbols answer to the
+  Bybit spelling (XAUUSDT). CI run pending.
+- 2.3.0 / versionCode 37 (2026-12-11) — Chart tab + `/v1/candles`. CI run 48797467319 green (all 13
+  jobs), APK 2.3.0 on the `latest` release + `~/storage/downloads/KashMoniRadar-2.3.0.apk`
+  (versionCode 37 verified). Server redeployed to 0582c0d; `/v1/candles` verified live against Bybit.
 - 2.2.1 / versionCode 36 (2026-12-11) — basket one-tap alerts (52 rules).
 - 2.2.0 / versionCode 35 (2026-12-11) — trend basket + Bybit gold/silver feed + measured 4h
   Donchian exits. CI green, APK on the rolling `latest` release.
@@ -28,6 +32,18 @@ Repo: github.com/ibnusmanedoz/kash-moni-radar (public). Local clone on the phone
   (backup `/root/radar.env.bak-*`). Deploy = `ssh vps bash /opt/radar/dist/update.sh`.
 
 ## Recent changes (newest first)
+- 2026-12-11 — **v2.3.1: two fixes found while exercising `/v1/candles` live.** (1) `ui/ChartScreen.kt`
+  kept its bar cache keyed by timeframe only, so after switching market the chart drew the PREVIOUS
+  market's candles and the selected strategy's levels could be measured on them; now a file-private
+  `BarCache` keyed `symbol|tf` with an 8-entry LRU. (2) `Instruments.resolve` also answers to the
+  exchange's own symbol for Bybit-feed instruments (`byExchangeSymbol`), so `XAUUSDT` / `XAGUSDT` /
+  `XAUTUSDT` resolve to the `.P` catalogue entries — before this, only the `.P` spelling worked in the
+  candles endpoint, a hand-typed watchlist row and the manual scan list. Crypto is deliberately
+  untouched: a plain `BTCUSDT` is still spot. New `core/.../market/InstrumentsTest.kt` (4 tests);
+  `:core:test` **169 green** locally. App module verified by CI only.
+  Live check of `/v1/candles` (server 0582c0d): all **26** trend-basket markets return 400 bars, and
+  `XAUUSDT.P` H4 matched Bybit's `kline` exactly (o/h/l/c/v) — the earlier "XAUUSDT invalid" scare was
+  a wrong symbol on my side, not a bug in the feed.
 - 2026-12-11 — **v2.3.0: the Chart tab.** Six tabs now (Journal kept, Chart inserted after Decide).
   Server: `core/server/ServerApi.kt` (`CandleDto`/`CandleReply`/`CandleWire.tfMinutes|label|toDto|toCandle`),
   `server/Candles.kt` (`CandleService`: 20 s–5 min TTL per tf, 250-entry cap, 10 s failure cooldown,

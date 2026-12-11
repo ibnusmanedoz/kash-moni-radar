@@ -122,10 +122,11 @@ fun ChartScreen(
     var error by remember { mutableStateOf<String?>(null) }
     var decide by remember { mutableStateOf<DecideState>(DecideState.Idle) }
 
-    // Bars actually opened in this session, per timeframe — the LRU promise kept small: one entry.
-    val cache = remember { mutableStateMapOf<Int, ChartBars>() }
-    val series = cache[tfMin]
+    // Bars opened in this session, addressed by market+timeframe so switching market can never draw
+    // the previous market's candles, and capped so a long wander keeps only what was opened lately.
+    val cache = remember { BarCache() }
     val instrument = remember(symbol) { Instruments.resolve(symbol) }
+    val series = instrument?.let { cache[it.symbol, tfMin] }
     val digits = instrument?.digits?.takeIf { it > 0 } ?: 2
 
     // ---- candles for the timeframe on screen ---------------------------------------------------
@@ -133,8 +134,8 @@ fun ChartScreen(
         loading = true
         error = null
         try {
-            val bars = chartBars(instrument ?: return@LaunchedEffect, tfMin, 500)
-            cache[tfMin] = bars
+            val ins = instrument ?: return@LaunchedEffect
+            cache[ins.symbol, tfMin] = chartBars(ins, tfMin, 500)
             offset = 0
         } catch (e: Exception) {
             error = e.message ?: e.javaClass.simpleName
@@ -157,13 +158,13 @@ fun ChartScreen(
 
     // The selected strategy's own bars — needed for its levels, which live on ITS timeframe.
     val strategyTf = chosen?.strategy?.entryTf?.first()?.minutes
-    val strategyBars: ChartBars? = strategyTf?.let { cache[it] }
+    val strategyBars: ChartBars? = strategyTf?.let { tf -> instrument?.let { cache[it.symbol, tf] } }
     LaunchedEffect(strategyTf, symbol) {
         val tf = strategyTf ?: return@LaunchedEffect
-        if (cache[tf] == null) {
-            val ins = instrument ?: return@LaunchedEffect
+        val ins = instrument ?: return@LaunchedEffect
+        if (cache[ins.symbol, tf] == null) {
             try {
-                cache[tf] = chartBars(ins, tf, 400)
+                cache[ins.symbol, tf] = chartBars(ins, tf, 400)
             } catch (_: Exception) { }
         }
     }
@@ -955,6 +956,27 @@ private fun donchian(s: CandleSeries, period: Int): Pair<DoubleArray, DoubleArra
         lo[i] = l
     }
     return hi to lo
+}
+
+/**
+ * The bars this session has already paid for, addressed by market + timeframe (v2.3.1: the market
+ * used to be missing from the key, so after switching symbol the chart drew the previous market's
+ * candles and the levels of a strategy could be measured on them). At most [max] entries are kept —
+ * the ones opened most recently — so wandering through markets can't grow forever.
+ */
+private class BarCache(private val max: Int = 8) {
+    private val map = mutableStateMapOf<String, ChartBars>()
+    private val order = ArrayDeque<String>()
+
+    operator fun get(symbol: String, tfMin: Int): ChartBars? = map["$symbol|$tfMin"]
+
+    operator fun set(symbol: String, tfMin: Int, bars: ChartBars) {
+        val key = "$symbol|$tfMin"
+        map[key] = bars
+        order.remove(key)
+        order.addLast(key)
+        while (order.size > max) map.remove(order.removeFirst())
+    }
 }
 
 /** The price a stored condition pins down, so a pending alert can be drawn as a line. */
