@@ -79,8 +79,8 @@ jobs:
       - name: MT5 parity gate (:core tests)
         run: ./gradlew :core:test --no-daemon --stacktrace
 
-      - name: Assemble APK
-        run: ./gradlew :app:assembleRelease --no-daemon --stacktrace
+      - name: Assemble APK and Play bundle
+        run: ./gradlew :app:assembleRelease :app:bundleRelease --no-daemon --stacktrace
 
       - name: Collect APK
         run: |
@@ -106,6 +106,13 @@ jobs:
         with:
           name: kashmoni-radar-apk-${{ github.run_number }}
           path: dist/KashMoniRadar.apk
+
+      # v2.0 — the Android App Bundle that Google Play needs (upload it in Play Console).
+      - name: Upload Play bundle artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: kashmoni-radar-aab-${{ github.run_number }}
+          path: app/build/outputs/bundle/release/app-release.aab
 
       - name: Publish rolling release
         if: github.ref == 'refs/heads/main'

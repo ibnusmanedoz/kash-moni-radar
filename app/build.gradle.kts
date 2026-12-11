@@ -17,12 +17,12 @@ val keystoreFile: String? = System.getenv("RADAR_KEYSTORE_FILE")
 
 android {
     namespace = "com.kashmoni.radar.app"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.kashmoni.radar"
         minSdk = 26
-        targetSdk = 35
+        targetSdk = 36
         versionCode = 29
         versionName = "1.21.0"
         resourceConfigurations += listOf("en")
