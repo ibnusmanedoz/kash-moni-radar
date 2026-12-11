@@ -154,7 +154,7 @@ object Radar {
      * The server address. Set once the server is deployed (Settings → Server alerts → address can
      * override it, e.g. for testing).
      */
-    const val DEFAULT_SERVER = ""
+    const val DEFAULT_SERVER = "https://134-209-20-82.sslip.io"
 
     fun serverBase(): String = settings.value.serverUrl.ifBlank { DEFAULT_SERVER }
 
