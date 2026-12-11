@@ -16,6 +16,17 @@ Repo: github.com/ibnusmanedoz/kash-moni-radar (public). Local clone on the phone
 - Never write to `/tmp` on Termux; use repo-local log files (they are gitignored via `*.log`).
 
 ## Version
+- 2.4.0 / versionCode 39 (2026-12-11) — **full chart: every condition-readable indicator is now a
+  named plot.** New `core/.../chart/Plots.kt` (`Plots.catalogue/spec/compute/forCondition/
+  forConditions/defaultIds`, `Plot`/`PlotLine`/`PlotSpec`, `LineStyle`/`PlotPane`/`PlotColour`/
+  `PlotShade`): MA kinds, RSI, Stochastic, MACD, ATR, ADX/DI, Bollinger, SuperTrend flips, Donchian,
+  volume spikes, volatility/squeeze, TrendTag/VolTag, ICT FVG, candle patterns, fib, VWAP, HTF trend
+  and session shading — each with its trigger marks, reference levels and a legend note. New
+  `PlotsTest` (13 tests, `:core:test` green). `ui/ChartScreen.kt` now draws from the registry: the
+  hard-coded `showEma`/`showDonch` flags are gone, price overlays and auto-scaled lower panes come
+  from the active plot list, and a new **Indicators · n** picker (Auto = defaults + the selected
+  setup's own conditions, plus Defaults/Everything/None) chooses what is drawn. **App module verified
+  by CI only.**
 - 2.3.1 / versionCode 38 (2026-12-11) — chart cache keyed by market+tf, metal symbols answer to the
   Bybit spelling (XAUUSDT). Commits 276a2f8 + 7c4ad4d, CI run 48801183315 **green** (all steps).
   APK 7,805,104 B on the rolling `latest` release + `~/storage/downloads/KashMoniRadar-2.3.1.apk`
@@ -35,6 +46,14 @@ Repo: github.com/ibnusmanedoz/kash-moni-radar (public). Local clone on the phone
   (backup `/root/radar.env.bak-*`). Deploy = `ssh vps bash /opt/radar/dist/update.sh`.
 
 ## Recent changes (newest first)
+- 2026-12-11 — **v2.4.0: "full chart / all indicators".** `Plots.kt` maps every indicator a
+  `Condition` can read to a plottable series, addressed by an id that encodes its parameters
+  (`ma.ema.200`, `rsi.21`, `macd.12.26.9`), so an off-catalogue parameter a user's alert uses still
+  gets its own honest line instead of a stand-in. `ChartScreen` gained a grouped indicator picker
+  (`PlotPickerDialog`, `AUTO_PLOTS = "auto"`, `suggestedIds` from the chosen `Candidate`'s
+  LONG/SHORT condition list) and per-pane legends, dashed levels and trigger dots. `docs/GUIDE.md`
+  gained section 18 (chart + picker); the old section 18 renumbered to 19. Also fixed a missing
+  `PlotLine` import caught by a local symbol audit (`:app` is CI-only, so the audit matters).
 - 2026-12-11 — **v2.3.1: two fixes found while exercising `/v1/candles` live.** (1) `ui/ChartScreen.kt`
   kept its bar cache keyed by timeframe only, so after switching market the chart drew the PREVIOUS
   market's candles and the selected strategy's levels could be measured on them; now a file-private

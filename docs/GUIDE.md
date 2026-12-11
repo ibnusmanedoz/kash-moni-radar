@@ -569,7 +569,33 @@ all, because there is no strategy behind them with exits to draw them from; the 
 
 ---
 
-## 18. What is not built yet
+## 18. The Chart tab and its indicators (v2.3.0, indicator picker v2.4.0)
+
+The **Chart** tab draws the market you are looking at with the same candles Radar reads — the server's
+feed first, the exchange's if the server is quiet — on 15m, 1h or 4h. Pinch to zoom, drag to pan, tap
+to put a crosshair on a bar and read that bar's prices and whatever indicators are switched on, and
+long-press to start an alert or a plan at that exact price. Journal and alert lines are separate
+switches, so the chart can be a clean view or a record of what fired.
+
+Since **2.4.0** the chart can draw *every* indicator your conditions can read, not just EMA 200 and
+Donchian 55. The **Indicators · n** button opens the picker, grouped the way the engine groups them
+(Price, Volume, Volatility, Momentum, Trend): moving averages of any kind and period, RSI,
+Stochastic, MACD, ATR, ADX/DI, Bollinger, SuperTrend, Donchian, VWAP, session shading, trend and
+volatility states, ICT fair-value gaps, candle patterns and the higher-timeframe trend. Price
+indicators are drawn over the candles with a dot on the bar where their condition fires; oscillators
+and volatility get their own band below, auto-scaled (0–100 for RSI/Stochastic/ADX, around zero for
+MACD), with dashed reference lines (RSI 30/70, ADX 25, MACD 0) and a legend line per indicator.
+
+The picker starts on **Auto**: the four defaults (EMA 200, Donchian 55, volume, ATR) plus everything
+the setup you have selected on **Decide** actually reads — so picking a strategy shows you its own
+inputs, including off-catalogue parameters such as RSI 21 or Donchian 34, which are marked *in this
+setup*. **Defaults / Everything / None** reset the list in one tap, and ticking anything switches to a
+hand-picked list that stays exactly as you set it. Nothing on the chart is advice: the indicators are
+the same arithmetic the alerts use, drawn so you can see what a rule is looking at.
+
+---
+
+## 19. What is not built yet
 
 Kept honest on purpose:
 

@@ -5,6 +5,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,6 +17,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -22,7 +26,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -43,9 +49,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
@@ -67,8 +76,13 @@ import com.kashmoni.radar.core.alert.AlertRule
 import com.kashmoni.radar.core.alert.Condition
 import com.kashmoni.radar.core.alert.Cross
 import com.kashmoni.radar.core.alert.FireEvent
-import com.kashmoni.radar.core.indicators.Atr
-import com.kashmoni.radar.core.indicators.MovingAverage
+import com.kashmoni.radar.core.chart.LineStyle
+import com.kashmoni.radar.core.chart.Plot
+import com.kashmoni.radar.core.chart.PlotColour
+import com.kashmoni.radar.core.chart.PlotLine
+import com.kashmoni.radar.core.chart.PlotPane
+import com.kashmoni.radar.core.chart.PlotShade
+import com.kashmoni.radar.core.chart.Plots
 import com.kashmoni.radar.core.indicators.Series
 import com.kashmoni.radar.core.market.Instruments
 import com.kashmoni.radar.core.market.Timeframe
@@ -77,6 +91,7 @@ import com.kashmoni.radar.core.model.CandleSeries
 import com.kashmoni.radar.core.plan.LevelSet
 import com.kashmoni.radar.core.plan.Levels
 import com.kashmoni.radar.core.strategy.Candidate
+import com.kashmoni.radar.core.strategy.Direction
 import com.kashmoni.radar.core.strategy.Evidence
 import kotlinx.coroutines.launch
 import kotlin.math.max
@@ -110,8 +125,11 @@ fun ChartScreen(
     var tfMin by rememberSaveable { mutableIntStateOf(Timeframe.H4.minutes) }
     var visible by rememberSaveable { mutableIntStateOf(90) }
     var offset by rememberSaveable { mutableIntStateOf(0) }
-    var showEma by rememberSaveable { mutableStateOf(true) }
-    var showDonch by rememberSaveable { mutableStateOf(true) }
+    // v2.4 — which indicators are drawn. "auto" means: the defaults plus every indicator the selected
+    // setup's conditions read, so picking a strategy on the matrix shows you what it is looking at.
+    // Any other value is the user's own list, comma-joined, and it stays exactly that.
+    var plotCsv by rememberSaveable { mutableStateOf(AUTO_PLOTS) }
+    var pickingPlots by rememberSaveable { mutableStateOf(false) }
     var showJournal by rememberSaveable { mutableStateOf(true) }
     var showAlerts by rememberSaveable { mutableStateOf(true) }
     var picking by rememberSaveable { mutableStateOf(false) }
@@ -189,6 +207,41 @@ fun ChartScreen(
 
     val events = remember(fires, symbol) { fires.filter { it.symbol == symbol } }
 
+    // ---- which indicators are on the chart, and their numbers -------------------------------------
+    // Auto = the defaults + whatever the selected setup's conditions read; otherwise the user's list.
+    val explicitIds: Set<String>? = remember(plotCsv) {
+        if (plotCsv == AUTO_PLOTS) null else plotCsv.split(',').filter { it.isNotBlank() }.toSet()
+    }
+    val activeIds: List<String> = remember(explicitIds, chosen, series) {
+        explicitIds?.toList() ?: run {
+            val ids = LinkedHashSet(Plots.defaultIds)
+            chosen?.let { c ->
+                val conds = when (c.direction) {
+                    Direction.LONG -> c.strategy.long
+                    Direction.SHORT -> c.strategy.short
+                }
+                ids.addAll(Plots.forConditions(conds))
+            }
+            ids.toList()
+        }
+    }
+    val suggestedIds: Set<String> = remember(chosen) {
+        chosen?.let { c ->
+            val conds = when (c.direction) {
+                Direction.LONG -> c.strategy.long
+                Direction.SHORT -> c.strategy.short
+            }
+            Plots.forConditions(conds).toSet()
+        }.orEmpty()
+    }
+    val plots: List<Plot> = remember(activeIds, series) {
+        val s = series ?: return@remember emptyList()
+        activeIds.mapNotNull { id -> runCatching { Plots.compute(id, s.series) }.getOrNull() }
+    }
+    fun setPlots(ids: Collection<String>) {
+        plotCsv = if (ids.isEmpty()) "" else ids.joinToString(",")
+    }
+
     Column(Modifier.fillMaxSize().padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         // ---------- header ----------
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -233,12 +286,36 @@ fun ChartScreen(
             tfMin = tf.minutes
             selectedStrategy = null
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            TogglePill("EMA200", showEma) { showEma = !showEma }
-            TogglePill("Donchian 55", showDonch) { showDonch = !showDonch }
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            TogglePill(
+                label = "Indicators · ${plots.size}${if (explicitIds == null) " auto" else ""}",
+                on = true,
+            ) { pickingPlots = true }
             TogglePill("Journal", showJournal) { showJournal = !showJournal }
             TogglePill("Alerts", showAlerts) { showAlerts = !showAlerts }
+            // one pill per indicator that is on: tap it to take that indicator off the chart
+            plots.forEach { p ->
+                TogglePill(Plots.spec(p.id)?.label ?: p.label, true) {
+                    setPlots(activeIds.filter { it != p.id })
+                }
+            }
         }
+
+        if (pickingPlots) PlotPickerDialog(
+            on = activeIds.toSet(),
+            auto = explicitIds == null,
+            suggested = suggestedIds,
+            setupName = chosen?.strategy?.name,
+            onAuto = { plotCsv = AUTO_PLOTS },
+            onToggle = { id -> setPlots(if (id in activeIds) activeIds.filter { it != id } else activeIds + id) },
+            onAll = { setPlots(Plots.catalogue.map { it.id }) },
+            onDefaults = { setPlots(Plots.defaultIds) },
+            onNone = { setPlots(emptyList()) },
+            onDismiss = { pickingPlots = false },
+        )
 
         // ---------- the chart ----------
         val s = series
@@ -258,19 +335,11 @@ fun ChartScreen(
             }
             else -> {
                 val candles = s.candles
-                val ema = remember(candles) { MovingAverage.ema(s.series.closes, 200) }
-                val donch = remember(candles) { donchian(s.series, 55) }
-                val atr = remember(candles) { Atr.compute(s.series.highs, s.series.lows, s.series.closes, 14) }
                 PriceChart(
                     candles = candles,
-                    ema = ema,
-                    donchHi = donch.first,
-                    donchLo = donch.second,
-                    atr = atr,
+                    plots = plots,
                     levels = levelSet,
                     digits = digits,
-                    showEma = showEma,
-                    showDonch = showDonch,
                     showJournal = showJournal,
                     showAlerts = showAlerts,
                     events = if (showJournal) events else emptyList(),
@@ -455,6 +524,10 @@ private fun verdictOf(c: Candidate): Pair<String, Color> = when {
 
 private data class AlertDraft(val price: Double, val fromStrategy: LevelSet?)
 
+/** v2.4 — the value [ChartScreen]'s indicator list holds when the chart follows the selected setup. */
+private const val AUTO_PLOTS = "auto"
+
+
 /**
  * The one price window every part of the pane shares: grid, candles, indicator lines, the strategy
  * levels, the crosshair and the long-press all read the same [low, high], so a finger can never
@@ -468,11 +541,7 @@ private fun priceRange(
     candles: List<Candle>,
     start: Int,
     end: Int,
-    ema: DoubleArray,
-    donchHi: DoubleArray,
-    donchLo: DoubleArray,
-    showEma: Boolean,
-    showDonch: Boolean,
+    overlays: List<Plot>,
     levels: LevelSet?,
     alertLines: List<Pair<Double, String>>,
 ): Pair<Double, Double> {
@@ -489,11 +558,7 @@ private fun priceRange(
         val c = candles.getOrNull(i) ?: continue
         add(c.low)
         add(c.high)
-        if (showEma) add(ema.getOrElse(i) { Double.NaN })
-        if (showDonch) {
-            add(donchHi.getOrElse(i) { Double.NaN })
-            add(donchLo.getOrElse(i) { Double.NaN })
-        }
+        for (p in overlays) for (line in p.lines) add(line.values.getOrElse(i) { Double.NaN })
     }
     if (lo > hi) return 0.0 to 1.0
 
@@ -518,14 +583,9 @@ private fun priceRange(
 @Composable
 private fun PriceChart(
     candles: List<Candle>,
-    ema: DoubleArray,
-    donchHi: DoubleArray,
-    donchLo: DoubleArray,
-    atr: DoubleArray,
+    plots: List<Plot>,
     levels: LevelSet?,
     digits: Int,
-    showEma: Boolean,
-    showDonch: Boolean,
     showJournal: Boolean,
     showAlerts: Boolean,
     events: List<FireEvent>,
@@ -546,9 +606,24 @@ private fun PriceChart(
     val cMid = TextMid
     val cSub = Subtle
     val cHair = Hairline
+    // One colour per PlotColour slot, so an indicator keeps the same ink wherever it is drawn.
+    val ink = listOf(cGold, cTeal, cWarn, cUp, cDn, Color(0xFF6FA8DC), cMid, Color(0xFFE6E6E6))
     val tm = rememberTextMeasurer()
     val labelStyle = TextStyle(fontSize = 9.sp, color = cMid)
+    val levelStyle = TextStyle(fontSize = 8.sp, color = cMid.copy(alpha = 0.8f))
     var cross by remember { mutableStateOf<Int?>(null) }
+
+    // v2.4 — the pane is drawn from the plot registry: price overlays on the candles, everything else
+    // in its own band underneath, so ANY combination of indicators the conditions can read is drawable.
+    val pricePlots = remember(plots) { plots.filter { it.pane == PlotPane.PRICE } }
+    val lowerPlots = remember(plots) { plots.filter { it.pane != PlotPane.PRICE } }
+    val panes = remember(lowerPlots) {
+        buildList {
+            for (p in listOf(PlotPane.VOLUME, PlotPane.ATR, PlotPane.OSC, PlotPane.MACD, PlotPane.TREND)) {
+                if (lowerPlots.any { it.pane == p }) add(p)
+            }
+        }
+    }
 
     val n = candles.size
     val shown = visible.coerceIn(10, max(10, n))
@@ -557,8 +632,8 @@ private fun PriceChart(
     val window = end - start
     // One price window shared by the drawing and the gestures, so a long-press lands on the same
     // price the candles show under the finger.
-    val range = remember(candles, start, end, showEma, showDonch, levels, alertLines) {
-        priceRange(candles, start, end, ema, donchHi, donchLo, showEma, showDonch, levels, alertLines)
+    val range = remember(candles, start, end, pricePlots, levels, alertLines) {
+        priceRange(candles, start, end, pricePlots, levels, alertLines)
     }
     // The one price window the whole pane shares (grid, lines, candles, crosshair, long-press).
     val lo = range.first
@@ -583,7 +658,7 @@ private fun PriceChart(
                     },
                     onLongPress = { off ->
                         val chartW = size.width - 54.dp.toPx()
-                        val priceH = size.height * 0.70f
+                        val priceH = paneSplit(size.height.toFloat(), panes.size, 8.dp.toPx(), 58.dp.toPx(), 26.dp.toPx()).first
                         if (off.x in 0f..chartW && off.y in 0f..priceH) {
                             val y = (off.y / priceH).coerceIn(0f, 1f)
                             onLongPress(hi - span * y)
@@ -608,18 +683,19 @@ private fun PriceChart(
             },
     ) {
         val padRight = 54.dp.toPx()
-        val priceH = size.height * 0.70f
-        val volTop = priceH + 6.dp.toPx()
-        val volH = size.height * 0.13f
-        val atrTop = volTop + volH + 8.dp.toPx()
-        val atrH = (size.height - atrTop).coerceAtLeast(10f)
+        val gap = 8.dp.toPx()
+        val split = paneSplit(size.height, panes.size, gap, 58.dp.toPx(), 26.dp.toPx())
+        val priceH = split.first
+        val paneH = split.second
         val chartW = size.width - padRight
+        val shadeH = 3.dp.toPx()
 
 
         // Lambdas, not local functions: the draw scope is not a place Kotlin lets you declare
         // named functions in every compiler version, and these are two lines each.
         val yOf = { p: Double -> ((hi - p) / span * priceH).toFloat() }
         val xOf = { i: Int -> ((i - start) + 0.5f) * (chartW / window) }
+        val paneTop = { k: Int -> priceH + gap + k * (paneH + gap) }
 
         // ---- grid + price labels ----
         for (g in 0..3) {
@@ -634,71 +710,58 @@ private fun PriceChart(
             )
         }
 
-        // ---- volume ----
-        var maxVol = 0.0
-        for (i in start until end) maxVol = max(maxVol, candles[i].volume)
-        if (maxVol > 0.0) {
-            val bw = (chartW / window) * 0.6f
-            for (i in start until end) {
-                val c = candles[i]
-                val h = (c.volume / maxVol * volH).toFloat()
-                drawRect(
-                    color = (if (c.isBullish) cUp else cDn).copy(alpha = 0.45f),
-                    topLeft = Offset(xOf(i) - bw / 2, volTop + volH - h),
-                    size = Size(bw, h),
+        // ---- one band per lower pane that is actually on: volume, then the oscillators ----
+        panes.forEachIndexed { k, pid ->
+            val top = paneTop(k)
+            drawLine(cHair, Offset(0f, top - gap / 2), Offset(chartW, top - gap / 2), strokeWidth = 1f)
+
+            if (pid == PlotPane.VOLUME) {
+                var maxVol = 0.0
+                for (i in start until end) maxVol = max(maxVol, candles[i].volume)
+                if (maxVol > 0.0) {
+                    val bw = (chartW / window) * 0.6f
+                    for (i in start until end) {
+                        val c = candles[i]
+                        val h = (c.volume / maxVol * paneH).toFloat()
+                        drawRect(
+                            color = (if (c.isBullish) cUp else cDn).copy(alpha = 0.45f),
+                            topLeft = Offset(xOf(i) - bw / 2, top + paneH - h),
+                            size = Size(bw, h),
+                        )
+                    }
+                }
+            }
+
+            val inPane = lowerPlots.filter { it.pane == pid }
+            if (inPane.isEmpty()) return@forEachIndexed
+            val (plo, phi) = paneRange(inPane, start, end, pid)
+            val pspan = (phi - plo).takeIf { it > 0.0 } ?: 1.0
+            val pyOf = { v: Double -> (top + paneH - (v - plo) / pspan * paneH).toFloat() }
+            inPane.forEach { p -> drawPlotInBand(p, top, paneH, start, end, xOf, pyOf, ink, null, tm, levelStyle) }
+
+            // the numbers, so "all indicators visible" also means readable
+            var ly = top + 1.dp.toPx()
+            inPane.forEach { p ->
+                drawText(
+                    textMeasurer = tm,
+                    text = legendOf(p, end - 1, ::num2),
+                    topLeft = Offset(2.dp.toPx(), ly),
+                    style = TextStyle(fontSize = 8.sp, color = ink[inkSlot(p)]),
                 )
+                ly += 10.dp.toPx()
             }
         }
 
-        // ---- ATR(14) ----
-        var aLo = Double.MAX_VALUE
-        var aHi = -Double.MAX_VALUE
-        for (i in start until end) if (Series.defined(atr[i])) { aLo = min(aLo, atr[i]); aHi = max(aHi, atr[i]) }
-        if (aHi > aLo) {
-            var prev: Offset? = null
-            for (i in start until end) {
-                if (!Series.defined(atr[i])) { prev = null; continue }
-                val p = Offset(xOf(i), (atrTop + atrH - (atr[i] - aLo) / (aHi - aLo) * atrH).toFloat())
-                prev?.let { drawLine(cWarn.copy(alpha = 0.7f), it, p, strokeWidth = 1.4f) }
-                prev = p
-            }
+        // ---- overlay legend on the price pane (max six, bottom-left, above the shading) ----
+        val legend = pricePlots.take(6)
+        legend.forEachIndexed { k, p ->
+            val y = (priceH - shadeH - (legend.size - k) * 11.dp.toPx()).coerceAtLeast(0f)
             drawText(
                 textMeasurer = tm,
-                text = "ATR ${px(atr.getOrNull(end - 1)?.takeIf { Series.defined(it) } ?: aLo, digits)}",
-                topLeft = Offset(2.dp.toPx(), atrTop + 1.dp.toPx()),
-                style = labelStyle,
+                text = legendOf(p, end - 1) { v -> px(v, digits) },
+                topLeft = Offset(2.dp.toPx(), y),
+                style = TextStyle(fontSize = 8.5.sp, color = ink[inkSlot(p)]),
             )
-        }
-
-        // ---- Donchian 55 (a step line: the band only moves when a bar drops out of the window) ----
-        if (showDonch) {
-            val dash = PathEffect.dashPathEffect(floatArrayOf(6f, 6f))
-            var prevHi: Offset? = null
-            var prevLo: Offset? = null
-            for (i in start until end) {
-                if (!Series.defined(donchHi[i])) { prevHi = null; prevLo = null; continue }
-                val ph = Offset(xOf(i), yOf(donchHi[i]))
-                val pl = Offset(xOf(i), yOf(donchLo[i]))
-                if (prevHi != null && prevLo != null) {
-                    drawLine(cTeal.copy(alpha = 0.55f), prevHi, Offset(ph.x, prevHi.y), strokeWidth = 1.2f, pathEffect = dash)
-                    drawLine(cTeal.copy(alpha = 0.55f), prevHi, ph, strokeWidth = 1.2f, pathEffect = dash)
-                    drawLine(cTeal.copy(alpha = 0.55f), prevLo, Offset(pl.x, prevLo.y), strokeWidth = 1.2f, pathEffect = dash)
-                    drawLine(cTeal.copy(alpha = 0.55f), prevLo, pl, strokeWidth = 1.2f, pathEffect = dash)
-                }
-                prevHi = ph
-                prevLo = pl
-            }
-        }
-
-        // ---- EMA200 ----
-        if (showEma) {
-            var prev: Offset? = null
-            for (i in start until end) {
-                if (!Series.defined(ema[i])) { prev = null; continue }
-                val p = Offset(xOf(i), yOf(ema[i]))
-                prev?.let { drawLine(cGold.copy(alpha = 0.9f), it, p, strokeWidth = 1.6f) }
-                prev = p
-            }
         }
 
         // ---- candles ----
@@ -713,6 +776,11 @@ private fun PriceChart(
             val top = min(yo, yc)
             val h = max(1.5f, kotlin.math.abs(yc - yo))
             drawRect(colour, topLeft = Offset(x - bodyW / 2, top), size = Size(bodyW, h))
+        }
+
+        // ---- every price overlay that is switched on, straight from the plot registry ----
+        pricePlots.forEach { p ->
+            drawPlotInBand(p, 0f, priceH, start, end, xOf, yOf, ink, candles, tm, levelStyle)
         }
 
         // ---- strategy levels ----
@@ -783,22 +851,21 @@ private fun PriceChart(
             drawLine(cMid.copy(alpha = 0.7f), Offset(x, 0f), Offset(x, size.height), strokeWidth = 1f)
             val prevClose = candles.getOrNull(ci - 1)?.close ?: c.open
             val chg = if (prevClose != 0.0) (c.close - prevClose) / prevClose * 100.0 else 0.0
-            val emaV = ema.getOrNull(ci)?.takeIf { Series.defined(it) }
-            val atrV = atr.getOrNull(ci)?.takeIf { Series.defined(it) }
-            val lines = buildList {
-                add("${formatClock(c.timeSec)}  O ${px(c.open, digits)}  H ${px(c.high, digits)}")
-                add("L ${px(c.low, digits)}  C ${px(c.close, digits)}  ${if (chg >= 0) "+" else ""}${"%.2f".format(chg)}%")
-                if (emaV != null) {
-                    val d = if (atrV != null && atrV > 0) (c.close - emaV) / atrV else 0.0
-                    add("EMA200 ${px(emaV, digits)}  (${"%+.2f".format(d)}×ATR)")
-                }
-                if (Series.defined(donchHi.getOrElse(ci) { Double.NaN })) {
-                    val upD = donchHi[ci] - c.close
-                    val loD = c.close - donchLo[ci]
-                    val unit = atrV ?: 0.0
-                    val unitTxt = if (unit > 0) "${"%+.2f".format(upD / unit)}×ATR below top, ${"%+.2f".format(loD / unit)}×ATR above bottom" else "—"
-                    add("Donchian ${px(donchLo[ci], digits)}–${px(donchHi[ci], digits)}  $unitTxt")
-                }
+            val lines = ArrayList<String>()
+            lines.add("${formatClock(c.timeSec)}  O ${px(c.open, digits)}  H ${px(c.high, digits)}")
+            lines.add("L ${px(c.low, digits)}  C ${px(c.close, digits)}  ${if (chg >= 0) "+" else ""}${"%.2f".format(chg)}%")
+            // every indicator on the chart reads out at this bar - price overlays first, then the panes
+            for (p in pricePlots) {
+                if (lines.size >= 9) break
+                val line = p.lines.firstOrNull() ?: continue
+                val v = line.values.getOrNull(ci)?.takeIf { Series.defined(it) } ?: continue
+                lines.add("${p.label}  ${px(v, digits)}")
+            }
+            for (p in lowerPlots) {
+                if (lines.size >= 13) break
+                val line = p.lines.firstOrNull() ?: continue
+                val v = line.values.getOrNull(ci)?.takeIf { Series.defined(it) } ?: continue
+                lines.add("${p.label}  ${num2(v)}")
             }
             val boxH = (lines.size * 13 + 10).dp.toPx()
             drawRect(cSub.copy(alpha = 0.95f), topLeft = Offset(2.dp.toPx(), 2.dp.toPx()), size = Size(chartW * 0.98f, boxH))
@@ -815,6 +882,237 @@ private fun PriceChart(
 }
 
 
+
+// =================================================================================================
+// v2.4 — the plot registry, drawn
+// =================================================================================================
+
+/**
+ * Splits the canvas: the candles keep the top, every indicator pane gets an equal band underneath
+ * (never more than [maxPane] tall, never thinner than [minPane] so the band stays readable).
+ */
+private fun paneSplit(height: Float, paneCount: Int, gap: Float, maxPane: Float, minPane: Float): Pair<Float, Float> {
+    if (paneCount <= 0) return height to 0f
+    val count = paneCount
+    val byFraction = (height * 0.55f - (count - 1) * gap) / count
+    val paneH = min(byFraction, maxPane).coerceAtLeast(minPane)
+    val lower = count * paneH + (count - 1) * gap
+    val priceH = (height - lower).coerceAtLeast(60f)
+    return priceH to paneH
+}
+
+/** The value window one lower pane has to show: every line and level in it, padded. */
+private fun paneRange(plots: List<Plot>, start: Int, end: Int, pane: PlotPane): Pair<Double, Double> {
+    var lo = Double.MAX_VALUE
+    var hi = -Double.MAX_VALUE
+    fun add(v: Double) {
+        if (Series.defined(v)) {
+            lo = min(lo, v)
+            hi = max(hi, v)
+        }
+    }
+    for (p in plots) {
+        for (line in p.lines) for (i in start until end) add(line.values.getOrElse(i) { Double.NaN })
+        p.levels.forEach { add(it) }
+    }
+    // Oscillators and ADX/DI live on a 0–100 scale and MACD around its zero line, so a quiet market
+    // cannot stretch a flat line across the whole band.
+    if (pane == PlotPane.OSC || pane == PlotPane.TREND) {
+        add(0.0)
+        add(100.0)
+    }
+    if (pane == PlotPane.MACD) add(0.0)
+    if (lo > hi) return 0.0 to 1.0
+    if (hi - lo < 1e-9) return (lo - 0.5) to (hi + 0.5)
+    val pad = (hi - lo) * 0.10
+    return (lo - pad) to (hi + pad)
+}
+
+/** The colour an indicator keeps everywhere: its first line's [PlotColour] slot. */
+private fun inkSlot(p: Plot): Int = p.lines.firstOrNull()?.colour ?: PlotColour.GOLD
+
+/** The pane legend: label, latest value and the plot's plain-English note. */
+private fun legendOf(p: Plot, at: Int, fmt: (Double) -> String): String {
+    val v = p.lines.firstOrNull()?.values?.getOrNull(at)?.takeIf { Series.defined(it) }
+    val head = if (v != null) "${p.label}  ${fmt(v)}" else p.label
+    return if (p.note.isNullOrBlank()) head else "$head  ${p.note}"
+}
+
+/** A short number for oscillator panes (MACD/ATR values are not prices and don't want 5 decimals). */
+private fun num2(v: Double): String = when {
+    !v.isFinite() -> "—"
+    kotlin.math.abs(v) >= 1000.0 -> "%,.0f".format(v)
+    kotlin.math.abs(v) >= 10.0 -> "%.1f".format(v)
+    else -> "%.2f".format(v)
+}
+
+/**
+ * Draws one plot inside one band. [bars] is non-null only for price overlays: there a trigger mark
+ * sits at the candle's low (bullish) or high (bearish) — where the condition actually fires — instead
+ * of at a line value. Shading goes in a thin strip at the bottom of the band, levels as dashed
+ * hairlines, and every plot keeps its own ink from [ink].
+ */
+private fun DrawScope.drawPlotInBand(
+    plot: Plot,
+    top: Float,
+    band: Float,
+    start: Int,
+    end: Int,
+    xOf: (Int) -> Float,
+    yOf: (Double) -> Float,
+    ink: List<Color>,
+    bars: List<Candle>?,
+    tm: TextMeasurer,
+    levelStyle: TextStyle,
+) {
+    val alpha = if (bars == null) 0.95f else 0.85f
+
+    // ---- shading (sessions, trend direction, squeeze, higher-timeframe bias) ----
+    plot.shade?.let { shade ->
+        val stripH = 3.dp.toPx()
+        val bw = (xOf(2) - xOf(1)).coerceAtLeast(1f)
+        for (i in start until end) {
+            val colour = when (shade.getOrElse(i) { PlotShade.NONE }) {
+                PlotShade.UP -> ink[PlotColour.GREEN]
+                PlotShade.DOWN -> ink[PlotColour.RED]
+                PlotShade.NEUTRAL -> ink[PlotColour.AMBER]
+                else -> null
+            } ?: continue
+            drawRect(
+                colour.copy(alpha = 0.55f),
+                topLeft = Offset(xOf(i) - bw / 2, top + band - stripH),
+                size = Size(bw, stripH),
+            )
+        }
+    }
+
+    // ---- the envelope first (Bollinger/Keltner fills), then the lines on top of it ----
+    if (plot.band && plot.lines.size >= 2) {
+        val a = plot.lines.first()
+        val b = plot.lines.last()
+        val path = Path()
+        var any = false
+        for (i in start until end) {
+            val va = a.values.getOrElse(i) { Double.NaN }
+            val vb = b.values.getOrElse(i) { Double.NaN }
+            if (!Series.defined(va) || !Series.defined(vb)) continue
+            val x = xOf(i)
+            if (any) path.lineTo(x, yOf(va)) else path.moveTo(x, yOf(va))
+            any = true
+        }
+        if (any) {
+            for (i in end - 1 downTo start) {
+                val vb = b.values.getOrElse(i) { Double.NaN }
+                if (!Series.defined(vb)) continue
+                path.lineTo(xOf(i), yOf(vb))
+            }
+            path.close()
+            drawPath(path, ink[a.colour].copy(alpha = 0.10f))
+        }
+    }
+    plot.lines.forEach { line -> drawSeries(line, xOf, yOf, start, end, ink[line.colour].copy(alpha = alpha)) }
+
+    // ---- levels (RSI 30/70, a volatility ratio, ...) ----
+    plot.levels.forEach { level ->
+        val y = yOf(level)
+        if (y.isFinite() && y >= top - band && y <= top + band * 2) {
+            drawLine(
+                ink[inkSlot(plot)].copy(alpha = 0.25f),
+                Offset(0f, y),
+                Offset(xOf(end - 1), y),
+                strokeWidth = 1f,
+                pathEffect = PathEffect.dashPathEffect(floatArrayOf(3f, 5f)),
+            )
+            drawText(
+                textMeasurer = tm,
+                text = num2(level),
+                topLeft = Offset(2.dp.toPx(), (y - 9.dp.toPx()).coerceAtLeast(top)),
+                style = levelStyle,
+            )
+        }
+    }
+
+    // ---- the trigger marks: the bar the condition would have fired on ----
+    val primary = plot.lines.firstOrNull()
+    val dot = 2.dp.toPx()
+    fun mark(arr: BooleanArray?, up: Boolean) {
+        if (arr == null) return
+        for (i in start until end) {
+            if (!arr.getOrElse(i) { false }) continue
+            val x = xOf(i)
+            val y = if (bars != null) {
+                val c = bars.getOrNull(i) ?: continue
+                val offset = if (up) 8.dp.toPx() else -8.dp.toPx()
+                (yOf(if (up) c.low else c.high) + offset).coerceIn(top, top + band)
+            } else {
+                val v = primary?.values?.getOrElse(i) { Double.NaN } ?: Double.NaN
+                if (!Series.defined(v)) continue
+                yOf(v)
+            }
+            drawCircle(ink[if (up) PlotColour.GREEN else PlotColour.RED].copy(alpha = 0.9f), dot, Offset(x, y))
+        }
+    }
+    mark(plot.marks, true)
+    mark(plot.marksDown, false)
+}
+
+/** One polyline (or histogram/step line) of a plot, over the visible bars. */
+private fun DrawScope.drawSeries(
+    line: PlotLine,
+    xOf: (Int) -> Float,
+    yOf: (Double) -> Float,
+    start: Int,
+    end: Int,
+    colour: Color,
+) {
+    val width = 1.5f
+    when (line.style) {
+        LineStyle.BARS -> {
+            val y0 = yOf(0.0)
+            val bw = ((xOf(2) - xOf(1)) * 0.55f).coerceAtLeast(1f)
+            for (i in start until end) {
+                val v = line.values.getOrElse(i) { Double.NaN }
+                if (!Series.defined(v)) continue
+                val y = yOf(v)
+                drawRect(
+                    colour.copy(alpha = 0.65f),
+                    topLeft = Offset(xOf(i) - bw / 2, min(y, y0)),
+                    size = Size(bw, max(1f, kotlin.math.abs(y - y0))),
+                )
+            }
+        }
+        LineStyle.STEP -> {
+            var prev: Offset? = null
+            for (i in start until end) {
+                val v = line.values.getOrElse(i) { Double.NaN }
+                if (!Series.defined(v)) {
+                    prev = null
+                    continue
+                }
+                val p = Offset(xOf(i), yOf(v))
+                prev?.let { q ->
+                    drawLine(colour.copy(alpha = 0.6f), q, Offset(p.x, q.y), strokeWidth = width)
+                    drawLine(colour.copy(alpha = 0.6f), Offset(p.x, q.y), p, strokeWidth = width)
+                }
+                prev = p
+            }
+        }
+        LineStyle.DASHED, LineStyle.SOLID -> {
+            val effect = if (line.style == LineStyle.DASHED) PathEffect.dashPathEffect(floatArrayOf(6f, 6f)) else null
+            var prev: Offset? = null
+            for (i in start until end) {
+                val v = line.values.getOrElse(i) { Double.NaN }
+                if (!Series.defined(v)) {
+                    prev = null
+                    continue
+                }
+                val p = Offset(xOf(i), yOf(v))
+                prev?.let { drawLine(colour, it, p, strokeWidth = width, pathEffect = effect) }
+                prev = p
+            }
+        }
+    }
+}
 
 // =================================================================================================
 // the alert dialog
@@ -889,6 +1187,107 @@ private fun AlertDraftDialog(
 }
 
 // =================================================================================================
+// v2.4 — the indicator picker
+// =================================================================================================
+
+/**
+ * Every indicator the app's conditions can read, in the groups the registry puts them in. "Auto"
+ * follows the selected setup (defaults + the conditions it reads); ticking anything switches to a
+ * hand-picked list, and the chart then draws exactly that — nothing more, nothing less.
+ */
+@Composable
+private fun PlotPickerDialog(
+    on: Set<String>,
+    auto: Boolean,
+    suggested: Set<String>,
+    setupName: String?,
+    onAuto: () -> Unit,
+    onToggle: (String) -> Unit,
+    onAll: () -> Unit,
+    onDefaults: () -> Unit,
+    onNone: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val groups = remember { Plots.catalogue.groupBy { it.group }.toList() }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Indicators", fontWeight = FontWeight.SemiBold) },
+        text = {
+            Column(Modifier.heightIn(max = 430.dp).verticalScroll(rememberScrollState())) {
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
+                        .clickable { onAuto() }.padding(vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Checkbox(checked = auto, onCheckedChange = { onAuto() })
+                    Column(Modifier.weight(1f)) {
+                        Text("Auto — follow the setup", style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            if (setupName != null) "$setupName: its conditions plus the defaults"
+                            else "the defaults, plus the conditions of whatever you select",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Subtle,
+                        )
+                    }
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(onClick = onDefaults) { Text("Defaults") }
+                    TextButton(onClick = onAll) { Text("Everything") }
+                    TextButton(onClick = { onNone() }) { Text("None") }
+                }
+                groups.forEach { (group, specs) ->
+                    Text(
+                        group.uppercase(),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = RadarGold,
+                        modifier = Modifier.padding(top = 10.dp, bottom = 2.dp),
+                    )
+                    specs.forEach { spec ->
+                        Row(
+                            Modifier.fillMaxWidth().clickable { onToggle(spec.id) }
+                                .padding(vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Checkbox(checked = spec.id in on, onCheckedChange = { onToggle(spec.id) })
+                            Column(Modifier.weight(1f)) {
+                                Text(spec.label, style = MaterialTheme.typography.bodySmall)
+                            }
+                            if (spec.id in suggested) Text(
+                                "in this setup",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = SignalTeal,
+                            )
+                        }
+                    }
+                }
+                // whatever the selected setup reads that is not one of the listed presets (an RSI 21,
+                // a Donchian 34 …) — those are exactly the ones "show me what this setup looks at" wants
+                val catalogueIds = remember(groups) { groups.flatMap { it.second }.map { it.id }.toSet() }
+                val extras = (suggested - catalogueIds).sorted()
+                if (extras.isNotEmpty()) {
+                    Text(
+                        "FROM THIS SETUP",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = RadarGold,
+                        modifier = Modifier.padding(top = 10.dp, bottom = 2.dp),
+                    )
+                    extras.forEach { id ->
+                        Row(
+                            Modifier.fillMaxWidth().clickable { onToggle(id) }.padding(vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Checkbox(checked = id in on, onCheckedChange = { onToggle(id) })
+                            Text(Plots.spec(id)?.label ?: id, style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Done") } },
+    )
+}
+
+// =================================================================================================
 // helpers
 // =================================================================================================
 
@@ -943,22 +1342,6 @@ private fun px(v: Double, digits: Int): String =
     if (v.isNaN() || v.isInfinite()) "—" else String.format("%,.${digits.coerceIn(0, 8)}f", v)
 
 /** Rolling Donchian band over [period] bars, using only bars that had already closed. */
-private fun donchian(s: CandleSeries, period: Int): Pair<DoubleArray, DoubleArray> {
-    val hi = DoubleArray(s.size) { Double.NaN }
-    val lo = DoubleArray(s.size) { Double.NaN }
-    for (i in s.size - 1 downTo period) {
-        var h = -Double.MAX_VALUE
-        var l = Double.MAX_VALUE
-        for (j in i - period until i) {
-            if (s.highs[j] > h) h = s.highs[j]
-            if (s.lows[j] < l) l = s.lows[j]
-        }
-        hi[i] = h
-        lo[i] = l
-    }
-    return hi to lo
-}
-
 /**
  * The bars this session has already paid for, addressed by market + timeframe (v2.3.1: the market
  * used to be missing from the key, so after switching symbol the chart drew the previous market's
