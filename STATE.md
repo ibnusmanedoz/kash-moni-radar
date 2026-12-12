@@ -16,17 +16,20 @@ Repo: github.com/ibnusmanedoz/kash-moni-radar (public). Local clone on the phone
 - Never write to `/tmp` on Termux; use repo-local log files (they are gitignored via `*.log`).
 
 ## Version
-- 2.4.0 / versionCode 39 (2026-12-11) — **full chart: every condition-readable indicator is now a
-  named plot.** New `core/.../chart/Plots.kt` (`Plots.catalogue/spec/compute/forCondition/
-  forConditions/defaultIds`, `Plot`/`PlotLine`/`PlotSpec`, `LineStyle`/`PlotPane`/`PlotColour`/
-  `PlotShade`): MA kinds, RSI, Stochastic, MACD, ATR, ADX/DI, Bollinger, SuperTrend flips, Donchian,
-  volume spikes, volatility/squeeze, TrendTag/VolTag, ICT FVG, candle patterns, fib, VWAP, HTF trend
-  and session shading — each with its trigger marks, reference levels and a legend note. New
-  `PlotsTest` (13 tests, `:core:test` green). `ui/ChartScreen.kt` now draws from the registry: the
-  hard-coded `showEma`/`showDonch` flags are gone, price overlays and auto-scaled lower panes come
-  from the active plot list, and a new **Indicators · n** picker (Auto = defaults + the selected
-  setup's own conditions, plus Defaults/Everything/None) chooses what is drawn. **App module verified
-  by CI only.**
+- 2.5.0 / versionCode 40 (2026-12-12) — **no charts at all, a 3-minute timeframe, and Decide
+  remembers the market you picked.** The Chart tab, `ui/ChartScreen.kt` and `ui/Charts.kt` are gone,
+  and the per-alert / per-setup chart sheets with them (`JournalScreen`, `StrategiesScreen`,
+  `GettingReady` no longer open a chart); new `ui/Equity.kt` keeps the backtest equity curve, the one
+  drawing left in the app. `core/chart/Plots.kt` + `PlotsTest` stay in the tree uncalled, so a chart
+  can return without redoing the indicator arithmetic. `Timeframe.M3` (`3m`, 180 s) joins the enum
+  (Binance `3m`, Bybit `3`, Deriv granularity `180` — all three verified against the live feeds),
+  `ENTRY_TFS` gains it, and the trend/entry pairing offers M3 under 15m/30m/1h. `AppSettings.decideSymbol`
+  (app key, default XAUUSD) is written whenever you pick a market on Decide and read when the screen
+  loads. New `InstrumentsTest` case covers the enum, the lists and the pair rules. `:core:test` **183
+  green** locally; app module verified by CI run 48932525062 (green).
+- 2.4.0 / versionCode 39 (2026-12-11) — full chart: every condition-readable indicator is a named plot
+  (`core/.../chart/Plots.kt`, 13 `PlotsTest` cases). Superseded by 2.5.0, which removed the chart UI
+  again; the plot catalogue itself is still in the tree.
 - 2.3.1 / versionCode 38 (2026-12-11) — chart cache keyed by market+tf, metal symbols answer to the
   Bybit spelling (XAUUSDT). Commits 276a2f8 + 7c4ad4d, CI run 48801183315 **green** (all steps).
   APK 7,805,104 B on the rolling `latest` release + `~/storage/downloads/KashMoniRadar-2.3.1.apk`
@@ -41,11 +44,22 @@ Repo: github.com/ibnusmanedoz/kash-moni-radar (public). Local clone on the phone
 - 2.1.0 / versionCode 34 (2026-12-11). **Live**: CI run 86 green, APK 7,739,572 B on the rolling
   `latest` release (verified versionName 2.1.0 inside the APK). Copy on the phone:
   `~/storage/downloads/KashMoniRadar-2.1.0.apk`.
-- Server: droplet 134.209.20.82 (sslip.io, `ssh vps`) redeployed to 2.1.0 the same day —
-  journal says "server alerts free"; `RADAR_BETA` removed from `/etc/radar/radar.env`
-  (backup `/root/radar.env.bak-*`). Deploy = `ssh vps bash /opt/radar/dist/update.sh`.
+- Server: droplet 134.209.20.82 (sslip.io, `ssh vps`) — **now running commit 807290c (v2.5.0)**,
+  redeployed 2026-12-12. Journal says "server alerts free"; `RADAR_BETA` was removed from
+  `/etc/radar/radar.env` (backup `/root/radar.env.bak-*`). Deploy =
+  `ssh vps bash /opt/radar/dist/update.sh`.
 
 ## Recent changes (newest first)
+- 2026-12-12 — **v2.5.0 shipped: charts removed, 3m added, Decide remembers the market.** Commit
+  807290c, CI run 48932525062 **green** (`:core:test` 183, `:server:test`, `:app:assembleRelease`,
+  `:app:bundleRelease`). APK 7,755,956 B published to the rolling `latest` release and copied to the
+  phone as `~/storage/downloads/KashMoniRadar-2.5.0.apk` (2.5.0 read out of the manifest string pool,
+  media-scanned). Server redeployed: `ssh vps 'bash /opt/radar/dist/update.sh'` → "Radar server
+  updated to 807290c". Docs: GUIDE §18 rewritten as "No charts — by choice", FAQ swapped the
+  chart/indicator Q&A for "what does Radar show instead", SPEC §9.4/§11/§20 + README changelog updated,
+  manual PDF rebuilt (27 pages, v2.5.0) and republished by CI. New `tools/deriv_symbols.py`,
+  `deriv_probe.py`, `deriv_paths.py` (+ cached `deriv_active_symbols.json`) — the helpers used to check
+  a Deriv market before adding it. **Not yet exercised on device.**
 - 2026-12-11 — **v2.4.0: "full chart / all indicators".** `Plots.kt` maps every indicator a
   `Condition` can read to a plottable series, addressed by an id that encodes its parameters
   (`ma.ema.200`, `rsi.21`, `macd.12.26.9`), so an off-catalogue parameter a user's alert uses still
@@ -116,11 +130,20 @@ Repo: github.com/ibnusmanedoz/kash-moni-radar (public). Local clone on the phone
 - The app module has no local compile check; watch the CI run after every push.
 
 ## Next steps / pending
-- **DEVICE CHECK (user, waiting): install `~/storage/downloads/KashMoniRadar-2.3.1.apk`** and confirm
-  (a) Chart on a basket market draws bars that agree with the exchange and puts strategy levels on the
-  strategy's OWN timeframe, (b) a matrix row → alert tap / plan seed works, (c) the 52 basket alerts
-  (26 markets × L/S) fire. Nothing about v2.3.x has been verified on a phone yet: `:app` is
-  compile-verified by CI only, and the server side of the chart is tested (`/v1/candles`, 26/26 markets).
+- **DERIV MARKET (waiting on the user): the screenshot market could not be identified.** Deriv's
+  public feed (`wss://api.derivws.com/trading/v1/options/ws/public`, 95 symbols) carries **no Flip
+  index at all**: `FLIP150` and `CBFLIP150` are not in `active_symbols` and `ticks_history` rejects
+  them, so a Crash/Boom *Flip* cannot be plotted by Radar (it is MT5-only). Working Crash/Boom codes
+  verified live: `CRASH150N`, `CRASH500`, `CRASH600`, `CRASH300N`, `BOOM300N`, `BOOM500`, `BOOM600`,
+  `BOOM1000`, `CRASH1000`, `R_10` — most of them are **already** in `Instruments`. Ask the user for the
+  exact name from their screenshot, then add one line with `synth("CODE", "Label")` (or
+  `index(sym, label, derivCode, ccy)` for an index) in `core/.../market/Instruments.kt`, bump the
+  version and rebuild.
+- **DEVICE CHECK (user): install `~/storage/downloads/KashMoniRadar-2.5.0.apk`** and confirm (a) there
+  is no Chart tab and no 📈 anywhere, (b) the 3m chip appears in the alert builder / markets / plan
+  timeframes and behaves, (c) Decide opens on the market you last picked after a restart. Also still
+  unverified from v2.3.x/2.4.0: basket-market bars vs the exchange, matrix row → alert/plan, and the 52
+  basket alerts firing.
 - Edge scan is closed (3 rounds, `~/KashMoniProjects/_logs/edgescan/CONCLUSION.md`): fixed 5R beats
   trailing exits, pyramiding is a wash, and picking only the strongest breakouts per week is clearly
   worse (−0.17R vs +0.15R) — take every signal. Nothing further planned unless the user asks.
