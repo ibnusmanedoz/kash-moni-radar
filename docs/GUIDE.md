@@ -88,7 +88,16 @@ markets, Backup).
 
 The list of markets Radar can read. Search by name or symbol and add any Binance pair, Bybit or OKX
 instrument, or Deriv symbol (synthetics and the forex/metals Radar maps). Each row shows the
-instrument, its market class and its primary timeframe. Tap a market to see what Radar reads on it.
+instrument, its market class and its primary timeframe. Tap a market to see what Radar reads on it —
+price, RSI, stochastic, MACD, ADX and ±DI, EMA 20/50, Bollinger and ATR on the current bar, MT5 default
+settings.
+
+**Three things you can do from that sheet (v2.5.3).** **New alert** builds an alert on that market and
+timeframe. **Pick a strategy** hands the market to the **Decide** tab (§3.2), which opens on it and
+tells you which strategy fits right now — it is the short path from *"this one is moving"* to *"here
+is the setup"*, and it also becomes the market Decide remembers next time you open the tab.
+**Plan a trade** goes straight to the planner with the symbol and timeframe filled in. Tap outside the
+sheet to close it.
 
 **"Getting ready" sits inside this list (v2.5.1).** On a busy day a couple of dozen markets are one
 step from firing, and the card that lists them used to be pinned above the markets — it grew taller

@@ -148,6 +148,13 @@ Also since **2.5.0** there is a **3-minute** timeframe (1m, 3m, 5m, 15m, 30m, 1h
 Radar asks you to pick one, and **Decide remembers the last market you chose** instead of always
 opening on XAUUSD.
 
+**I see a market moving on the Markets tab — how do I get straight to its strategies?**
+Tap the market row, then tap **Pick a strategy** in the sheet that opens. Radar switches to the
+**Decide** tab already pointed at that market and works out which strategy fits it right now, with the
+evidence behind the pick. It also becomes the market Decide remembers, so the tab opens there again
+next time. The same sheet still has **New alert** (build an alert on it) and **Plan a trade** (entry,
+stop and position size).
+
 **How do I delete all my alerts at once?**
 On the Alerts tab tap the **three-dot menu** at the end of the status line and choose **Delete all *n* alerts**. It
 asks you to confirm and tells you what is kept: fired-alert history, journal entries and the scoreboard

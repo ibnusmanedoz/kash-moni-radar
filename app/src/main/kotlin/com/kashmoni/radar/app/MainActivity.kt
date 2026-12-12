@@ -99,6 +99,8 @@ fun RadarApp() {
     // v1.13: tools open from where they're used, with what you were looking at already filled in.
     var planSeed by remember { mutableStateOf<PlanSeed?>(null) }
     var scanStrategy by remember { mutableStateOf<String?>(null) }
+    // v2.5.3 — a market handed over from the Markets list to the Decide tab (one-shot).
+    var decideFor by remember { mutableStateOf<String?>(null) }
     val openPlan: (PlanSeed) -> Unit = { planSeed = it; tool = RadarTool.PLAN }
     val openScan: (String?) -> Unit = { scanStrategy = it; tool = RadarTool.SCAN }
     val openNews: () -> Unit = { tool = RadarTool.NEWS }
@@ -227,8 +229,15 @@ fun RadarApp() {
                     onNewAlert = { symbol, tf -> editing = newAlert(symbol, tf) },
                     onPlan = openPlan,
                     onNews = openNews,
+                    // v2.5.3 — "Pick a strategy" on a market row: go to Decide for that market.
+                    onDecide = { symbol -> decideFor = symbol; tab = Tab.Decide },
                 )
-                Tab.Decide -> DecideScreen(onSetAlert = { editing = it }, onPlan = openPlan)
+                Tab.Decide -> DecideScreen(
+                    onSetAlert = { editing = it },
+                    onPlan = openPlan,
+                    focusSymbol = decideFor,
+                    onFocusConsumed = { decideFor = null },
+                )
                 Tab.Strategies -> StrategiesScreen(onSetAlert = { editing = it }, onScan = openScan)
                 Tab.Alerts -> AlertsScreen(
                     onEdit = { editing = it },

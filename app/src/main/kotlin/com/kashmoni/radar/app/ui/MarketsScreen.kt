@@ -5,6 +5,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -24,6 +26,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -103,10 +106,13 @@ fun trendColor(t: Trend) = when (t) {
 }
 
 @Composable
+@OptIn(ExperimentalLayoutApi::class)
 fun MarketsScreen(
     onNewAlert: (symbol: String, timeframeMin: Int) -> Unit,
     onPlan: (PlanSeed) -> Unit = {},
     onNews: () -> Unit = {},
+    /** v2.5.3 — "Pick a strategy": hand this market to the Decide tab instead of building an alert. */
+    onDecide: (symbol: String) -> Unit = {},
 ) {
     var tf by remember { mutableStateOf(Timeframe.M15) }
     var market by remember { mutableStateOf<MarketClass?>(null) }
@@ -203,16 +209,27 @@ fun MarketsScreen(
             onDismissRequest = { detail = null },
             title = { Text("${inst.symbol} · ${tf.label}") },
             text = { SnapshotTable(inst, snap) },
+            // v2.5.3 — the sheet is a small action menu, so the buttons are laid out as one block
+            // (a FlowRow wraps them on narrow screens instead of the dialog guessing for us).
             confirmButton = {
-                Button(onClick = {
-                    detail = null
-                    onNewAlert(inst.symbol, tf.minutes)
-                }) { Text("New alert") }
-            },
-            dismissButton = {
-                Row {
-                    TextButton(onClick = { detail = null; onPlan(PlanSeed(inst.symbol, tf.minutes)) }) { Text("Plan a trade") }
-                    TextButton(onClick = { detail = null }) { Text("Close") }
+                Column(
+                    Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Button(onClick = {
+                        detail = null
+                        onNewAlert(inst.symbol, tf.minutes)
+                    }) { Text("New alert") }
+                    FlowRow(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        OutlinedButton(onClick = { detail = null; onDecide(inst.symbol) }) { Text("Pick a strategy") }
+                        TextButton(onClick = { detail = null; onPlan(PlanSeed(inst.symbol, tf.minutes)) }) { Text("Plan a trade") }
+                        TextButton(onClick = { detail = null }) { Text("Close") }
+                    }
                 }
             },
         )

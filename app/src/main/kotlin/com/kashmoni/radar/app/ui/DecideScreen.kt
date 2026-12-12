@@ -103,12 +103,29 @@ fun alertFromStrategy(c: Candidate, symbol: String): AlertRule =
     strategyAlertRule(symbol = symbol, strategy = c.strategy, direction = c.direction)
 
 @Composable
-fun DecideScreen(onSetAlert: (AlertRule) -> Unit, onPlan: (PlanSeed) -> Unit = {}) {
-    var symbol by rememberSaveable { mutableStateOf(Radar.settings.value.decideSymbol) }
+fun DecideScreen(
+    onSetAlert: (AlertRule) -> Unit,
+    onPlan: (PlanSeed) -> Unit = {},
+    /** v2.5.3 — set when the user came here from a market row ("Pick a strategy"). */
+    focusSymbol: String? = null,
+    onFocusConsumed: () -> Unit = {},
+) {
+    var symbol by rememberSaveable { mutableStateOf(focusSymbol ?: Radar.settings.value.decideSymbol) }
     var picking by remember { mutableStateOf(false) }
     var reload by remember { mutableIntStateOf(0) }
     var state by remember { mutableStateOf<DecideState>(DecideState.Idle) }
     var showAll by remember { mutableStateOf(false) }
+
+    // v2.5.3 — arriving from a market row: switch to that market straight away (the picker's own
+    // choice is written to settings, so the "last market" memory stays honest), then tell the
+    // caller it is done, so a later visit does not jump back here.
+    LaunchedEffect(focusSymbol) {
+        if (focusSymbol != null) {
+            if (focusSymbol != symbol) symbol = focusSymbol
+            Radar.settings.update { s -> s.copy(decideSymbol = focusSymbol) }
+            onFocusConsumed()
+        }
+    }
 
     LaunchedEffect(symbol, reload) {
         val inst = Instruments.resolve(symbol)
