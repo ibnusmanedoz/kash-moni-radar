@@ -16,6 +16,20 @@ Repo: github.com/ibnusmanedoz/kash-moni-radar (public). Local clone on the phone
 - Never write to `/tmp` on Termux; use repo-local log files (they are gitignored via `*.log`).
 
 ## Version
+- 2.5.3 / versionCode 43 (2026-12-12) — **"Pick a strategy" from a market row.** The read sheet that
+  opens when you tap a market on the Markets tab now has three actions: **New alert** (unchanged),
+  **Pick a strategy** and **Plan a trade** (+ tap outside to close). **Pick a strategy** switches to the
+  **Decide** tab already pointed at that market. Wiring: `MarketsScreen` gained `onDecide: (String) -> Unit`
+  and its buttons became one `Column` + `FlowRow` block (they used to be a `Button` confirm + a `Row`
+  dismiss, and the dialog's own flow decided the wrapping — three actions needed a layout we control);
+  `MainActivity` holds a one-shot `decideFor` state and the callback sets it and `tab = Tab.Decide`;
+  `DecideScreen` gained `focusSymbol`/`onFocusConsumed` — it initialises `symbol` from `focusSymbol`,
+  writes it to `AppSettings.decideSymbol` (so Decide's "last market" memory stays honest) and calls
+  `onFocusConsumed()` so a later visit does not snap back to the old market. Verified in CI run
+  48939331333 **green**; APK 7,755,956 B on the rolling `latest` release (sha256 `4070573c…e199b`,
+  versionName `2.5.3`, `"Pick a strategy"` present in classes2.dex) and copied to the phone as
+  `~/storage/downloads/KashMoniRadar-2.5.3.apk` (media-scanned). GUIDE §3.1 + FAQ + README updated,
+  manual PDF rebuilt (28 pp, v2.5.3). **No server change.**
 - 2.5.2 / versionCode 42 (2026-12-12) — **"delete all alerts" in one tap.** The Alerts tab's status
   line ends in a **⋮** (`DropdownMenu`/`DropdownMenuItem`, `Icons.Filled.MoreVert`) with
   **Delete all *n* alerts**; shown only when the list is not empty. It opens an `AlertDialog` that
@@ -73,6 +87,12 @@ Repo: github.com/ibnusmanedoz/kash-moni-radar (public). Local clone on the phone
   `ssh vps bash /opt/radar/dist/update.sh`.
 
 ## Recent changes (newest first)
+- 2026-12-12 — **v2.5.3 shipped (commit 53d1886, CI 48939331333 green): "Pick a strategy" on a market
+  row.** User sent a screenshot of the market read sheet (CRASH300N · 15m, with New alert / Plan a
+  trade / Close) and asked for an option that goes straight to Decide for that market. Done as
+  described in the Version entry. Not yet seen on a device — the button layout (a `FlowRow` of three
+  actions under the primary button) is the part to eyeball first; if it looks cramped, the quick
+  fallback is dropping the redundant **Close** text button, since tapping outside already closes it.
 - 2026-12-12 — **v2.5.2 shipped (commit d957b3f, CI 48937972698 green): delete all alerts.** User asked
   for a bulk delete on the Alerts page ("sometimes I want to delete bulk alerts"). Added
   `AlertStore.deleteAll()` and a ⋮ menu on the Alerts status line (see the Version entry for the full
@@ -176,14 +196,17 @@ Repo: github.com/ibnusmanedoz/kash-moni-radar (public). Local clone on the phone
   (150/300/500/600/900/1000, all now in the catalogue). If the user ever insists on Flip itself the only
   route is **cTrader's Open API** (OAuth app + their cTrader account, protobuf) — a real project, not a
   quick add; nothing has been started on it.
-- **DEVICE CHECK (user): install `~/storage/downloads/KashMoniRadar-2.5.2.apk`** and confirm (a) the
-  Alerts tab shows the ⋮ at the end of the status line, "Delete all *n* alerts" clears the list, the
-  dialog text reads correctly and the alert list is empty afterwards (the "No alerts yet" panel), (b)
-  the Markets tab scrolls and "Getting ready" is collapsed to one line ("Show list (24)" opens it),
-  (c) Boom 150 / Crash 150 appear in the market list and the alert builder, (d) v2.5.0 checks hold: no
-  Chart tab and no 📈 anywhere, the 3m chip works, Decide opens on the last market picked after a
-  restart. Still unverified from v2.3.x/2.4.0: basket-market bars vs the exchange, matrix row →
-  alert/plan, and the 52 basket alerts firing.
+- **DEVICE CHECK (user): install `~/storage/downloads/KashMoniRadar-2.5.3.apk`** and confirm (a) tapping
+  a market shows the sheet with **Pick a strategy** and that it lands on the Decide tab already showing
+  that market (and still shows it after leaving and returning to the tab), (b) the Alerts tab's ⋮ →
+  "Delete all *n* alerts" clears the list, (c) the Markets tab scrolls and "Getting ready" is collapsed,
+  (d) Boom 150 / Crash 150 are in the market list and the alert builder, (e) v2.5.0 checks hold: no
+  Chart tab, the 3m chip works, Decide opens on the last market picked after a restart. Still
+  unverified from v2.3.x/2.4.0: basket-market bars vs the exchange, matrix row → alert/plan, and the 52
+  basket alerts firing.
+- Superseded device-check APKs still on disk: `~/storage/downloads/KashMoniRadar-2.5.2.apk` (delete-all)
+  and `KashMoniRadar-2.5.1.apk` (Markets scroll + Boom/Crash 150). Both checks are folded into the
+  2.5.3 list above, so a fresh sideload of 2.5.3 covers everything.
 - OPEN QUESTION to the user (asked 2026-12-12, unanswered): whether to drop the "Getting ready" card
   from the Markets tab entirely (it would stay on Alerts) — a one-line change in `MarketsScreen.kt`.
 - Edge scan is closed (3 rounds, `~/KashMoniProjects/_logs/edgescan/CONCLUSION.md`): fixed 5R beats
