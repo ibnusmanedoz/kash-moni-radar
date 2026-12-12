@@ -16,6 +16,26 @@ Repo: github.com/ibnusmanedoz/kash-moni-radar (public). Local clone on the phone
 - Never write to `/tmp` on Termux; use repo-local log files (they are gitignored via `*.log`).
 
 ## Version
+- 2.5.3 (2026-12-12) — **analysis only, part 3: the structure-cycle rule.** The user's own idea
+  (BOS/CHoCH → 0.618 discount entry → 2× add at the deeper level → stop at the protected low → 2R from
+  the running average), simulated **one chart at a time** across 5m/15m/30m/1h/4h/1d and 8 markets
+  (BTC/ETH/SOL/XRP Binance spot; XAU/XAG/RB100/RB200 Deriv), 8 variants, **63,519 cycles**. Report:
+  `docs/reports/STRUCTURE_CYCLE_SCAN.md` + `~/storage/downloads/Structure-Cycle-Scan.pdf` (6 pp);
+  tables `_logs/edgescan/cycle_detail|pooled|ab|best|retest.txt`; harness `tools/analysis/CycleScanTest.kt`
+  (run from `_logs/edgescan`). New data: `tools/deriv_fetch.py big` (5m/30m/1d for the 4 Deriv markets)
+  and `_logs/edgescan/fetch_extra2.py` (Binance mirror — Bybit/OKX DNS was dead that day; 1 y of 5m,
+  2 y of 30m, 1000 d of 1d).
+  **Result: nothing is positive on any chart except crypto 1h/4h with the 2× add (+0.17R/cycle ≈ $0.5/wk
+  per market at $5 risk) and metals 30m retest+add (+0.14R, n=269, 1 y).** Three measured causes:
+  (1) the 0.618 entry fills in only **2–3% of BOS events** (97% run away) → 0.1–0.6 cycles/wk on 1h/4h,
+  and 2–3 cycles per market in 2.7 y on the daily; (2) spread per leg in leg-1 R = **crypto 0.70 (5m) /
+  0.40 (15m) / 0.24 (30m) / 0.17 (1h) / 0.07 (4h) / 0.03 (1d)**, synthetics 1.06 at 5m; (3) a 2R target
+  from a 0.382-leg stop needs ~40–45% wins and gets 30–45%. **The add itself is sound:** re-anchoring the
+  target to the new average lifts the win rate 4–10 pts and improves the risk-normalised expectancy in
+  9 of 12 usable rows; the literal OB-at-the-leg-base add is worthless (it sits on the stop, riskX≈1.05).
+  Riding to the flip (no target) is worse everywhere except one RB200 outlier (n=47, 3 winners — not a
+  result). Advice given: don't ship this rule; test the add on the 4h Donchian basket, and if structure
+  entries are wanted use the retest (fills 3–4× more often) with an ATR stop.
 - 2.5.3 (2026-12-12) — **analysis only, part 2: the 15m entry chart.** Same harness, every rule run at
   entry **M15 / trend H1** (the app's default), M15/H4 and H1/H4 on the same 20 markets and the same
   180-day window. Report: `_logs/edgescan/MTF_ENTRY_SCAN.md` + `~/storage/downloads/MTF-Entry-Chart-Costs.pdf`
@@ -211,6 +231,9 @@ Repo: github.com/ibnusmanedoz/kash-moni-radar (public). Local clone on the phone
 - The app module has no local compile check; watch the CI run after every push.
 
 ## Next steps / pending
+- **OPEN (asked 2026-12-12): run the two follow-up simulations?** (a) retest entry + 1.5×ATR stop +
+  2R target (the structure idea with the Donchian basket's stop), and (b) the pullback add on the 4h
+  Donchian basket — the only mechanic from the structure scan that measured positive per unit of risk.
 - **DERIV FLIP INDICES — closed as "cannot be done".** The user's screenshot showed MT5's *Crash Boom
   Flip* folder (Flip 150/300/500/1000, new on Deriv). They are **not on the public feed**: the live
   `active_symbols` list is 95 symbols with no `FLIP*`, `ticks_history` rejects `FLIP150`, `FLIP300`,

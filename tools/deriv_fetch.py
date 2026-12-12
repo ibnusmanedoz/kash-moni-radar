@@ -25,6 +25,8 @@ OUT = os.environ.get("OUT_DIR", "/data/data/com.termux/files/home/KashMoniProjec
 # 1h and 4h; 15m only where a strategy family needs an entry chart
 TFS = [("60", 3600), ("240", 14400)]
 M15 = [("15", 900)]
+BIG_TFS = [("5", 300), ("30", 1800), ("1440", 86400)]
+BIG_SYMBOLS = ["frxXAUUSD", "frxXAGUSD", "RB100", "RB200"]
 M15_SYMBOLS = ["R_10", "R_25", "R_50", "R_75", "R_100", "1HZ100V", "BOOM1000", "CRASH1000",
                "RB100", "RB200", "JD100", "stpRNG",
                "frxEURUSD", "frxGBPUSD", "frxUSDJPY", "frxAUDUSD", "frxUSDCAD", "frxUSDCHF",
@@ -132,6 +134,9 @@ if __name__ == "__main__":
     mode = sys.argv[1] if len(sys.argv) > 1 else "probe"
     if mode == "probe":
         asyncio.run(probe())
+    elif mode == "big":
+        PAGES = 40          # 5m: 80k bars ~ 139 days; 30m/1d need far less
+        asyncio.run(fetch_group("big", BIG_SYMBOLS, BIG_TFS))
     elif mode == "m15":
         PAGES = 14          # 2000 bars/request -> ~250 days of 15m
         asyncio.run(fetch_group("m15", M15_SYMBOLS, M15))
