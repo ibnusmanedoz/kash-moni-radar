@@ -148,6 +148,13 @@ Also since **2.5.0** there is a **3-minute** timeframe (1m, 3m, 5m, 15m, 30m, 1h
 Radar asks you to pick one, and **Decide remembers the last market you chose** instead of always
 opening on XAUUSD.
 
+**How do I delete all my alerts at once?**
+On the Alerts tab tap the **three-dot menu** at the end of the status line and choose **Delete all *n* alerts**. It
+asks you to confirm and tells you what is kept: fired-alert history, journal entries and the scoreboard
+stay, and your watchlist and settings are untouched. The server stops running them too. To remove one
+alert, use the delete icon on its row. To keep a copy before clearing, use **Settings → Backup** first — the
+export file can be imported again later.
+
 **Can I add a market that is not in the list?**
 Yes — any Binance pair, Bybit or OKX instrument, or Deriv symbol Radar maps. Use the search field on
 the Markets tab. Unknown symbols simply have no strategy that is legal on them yet.

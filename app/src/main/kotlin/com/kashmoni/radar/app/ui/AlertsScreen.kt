@@ -16,7 +16,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -56,6 +59,9 @@ fun AlertsScreen(onEdit: (AlertRule) -> Unit, onNew: () -> Unit, onOpenSettings:
     val ready by Radar.engine.upcoming.collectAsState()
     val setupOk = rememberSetupOk()
     var confirmDelete by remember { mutableStateOf<AlertRule?>(null) }
+    // v2.5.2 — bulk delete: the basket makes 52 alerts in one tap, so one tap must be able to clear them
+    var menu by remember { mutableStateOf(false) }
+    var confirmDeleteAll by remember { mutableStateOf(false) }
     var editWatch by remember { mutableStateOf<AlertRule?>(null) }
     val st by Radar.settings.settings.collectAsState()
     val fires by Radar.log.events.collectAsState()
@@ -88,7 +94,28 @@ fun AlertsScreen(onEdit: (AlertRule) -> Unit, onNew: () -> Unit, onOpenSettings:
             },
             fontSize = 12.sp,
             color = if (!setupOk) WarnAmber else TextMid,
+            modifier = Modifier.weight(1f),
         )
+        // v2.5.2 — bulk actions live behind this ⋮, so nothing destructive is one stray tap away.
+        if (rules.isNotEmpty()) {
+            Box {
+                IconButton(onClick = { menu = true }) {
+                    Icon(Icons.Filled.MoreVert, contentDescription = "More actions", tint = TextMid)
+                }
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                "Delete all ${rules.size} alert${if (rules.size == 1) "" else "s"}",
+                                color = DangerRed,
+                            )
+                        },
+                        leadingIcon = { Icon(Icons.Filled.Delete, contentDescription = null, tint = DangerRed) },
+                        onClick = { menu = false; confirmDeleteAll = true },
+                    )
+                }
+            }
+        }
     }
     Box(Modifier.fillMaxSize()) {
         if (rules.isEmpty()) {
@@ -190,6 +217,31 @@ fun AlertsScreen(onEdit: (AlertRule) -> Unit, onNew: () -> Unit, onOpenSettings:
                 }) { Text("Delete", color = DangerRed) }
             },
             dismissButton = { TextButton(onClick = { confirmDelete = null }) { Text("Cancel") } },
+        )
+    }
+
+    // v2.5.2 — "delete all": typed out plainly so nobody clears 52 alerts by accident.
+    if (confirmDeleteAll) {
+        val n = rules.size
+        AlertDialog(
+            onDismissRequest = { confirmDeleteAll = false },
+            title = { Text("Delete all $n alert${if (n == 1) "" else "s"}?") },
+            text = {
+                Text(
+                    "Every alert is removed from this phone, and the server is told to stop running " +
+                        "them too. Fired-alert history, journal entries and the scoreboard stay. " +
+                        "Settings → Backup can save a copy first if you are unsure.",
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    Radar.alerts.deleteAll()
+                    Radar.engine.reset()
+                    if (RadarService.isRunning) RadarService.stop(context)
+                    confirmDeleteAll = false
+                }) { Text("Delete all", color = DangerRed) }
+            },
+            dismissButton = { TextButton(onClick = { confirmDeleteAll = false }) { Text("Cancel") } },
         )
     }
 }

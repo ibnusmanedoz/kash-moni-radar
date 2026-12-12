@@ -151,6 +151,13 @@ alert (the + button), edit, duplicate, delete, and see when each one last fired.
 same list, tagged as watches; they have their own edit dialog because there are no conditions to
 change — only the level, the cadence and the once/repeat behaviour.
 
+**Deleting in bulk (v2.5.2).** The **three-dot menu** at the end of the status line holds **Delete all *n* alerts**.
+It asks first, in plain words, and says what survives: fired-alert history, journal entries and the
+scoreboard are kept, and the server is told to stop running them as well. Nothing else is touched —
+your watchlist and settings stay. It exists because one tap on Decide can create 52 basket alerts, and
+52 taps to undo it is not a fair answer. If you only want *some* gone, use the delete icon on its row instead;
+if you want a copy first, **Settings → Backup** exports alerts and settings to a file.
+
 ### 3.5 Journal
 
 Every fired alert is recorded: time, symbol, timeframe, price, direction, grade, and the detail of

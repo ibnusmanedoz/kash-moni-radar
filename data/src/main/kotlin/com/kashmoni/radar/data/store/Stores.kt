@@ -53,6 +53,13 @@ class AlertStore(file: File) : JsonListStore<AlertRule>(file, AlertRule.serializ
 
     fun delete(id: String) = update { list -> list.filterNot { it.id == id } }
 
+    /**
+     * v2.5.2 — wipe the whole list. One tap that clears 52 basket alerts beats 52 taps, and the
+     * server is told about the empty list by the usual rules-sync, so nothing keeps alerting.
+     * Fired-alert history and journal entries live in their own stores and are deliberately untouched.
+     */
+    fun deleteAll() = update { emptyList() }
+
     fun setEnabled(id: String, enabled: Boolean) = update { list ->
         // Re-enabling a one-shot alert re-arms it.
         list.map { if (it.id == id) it.copy(enabled = enabled, fireCount = if (enabled && !it.repeat) 0 else it.fireCount) else it }
