@@ -90,6 +90,13 @@ The list of markets Radar can read. Search by name or symbol and add any Binance
 instrument, or Deriv symbol (synthetics and the forex/metals Radar maps). Each row shows the
 instrument, its market class and its primary timeframe. Tap a market to see what Radar reads on it.
 
+**"Getting ready" sits inside this list (v2.5.1).** On a busy day a couple of dozen markets are one
+step from firing, and the card that lists them used to be pinned above the markets — it grew taller
+than the screen and the market list had nothing left to scroll in. It is now the first row *of* the
+list and starts collapsed: one line reading `BTCUSDT.P, ETHUSDT.P, SOLUSDT.P +21 more`. Tap **Show
+list (24)** to open the rows, **Hide list** to close them again. On the Alerts tab it still opens by
+default, because there the alerts are the point. Scrolling past it always reaches the markets.
+
 **The trend glyph (v1.10.1).** Beside the tag on every row sits four little ascending bars and the raw
 reading — `ADX 31` for example.
 

@@ -166,6 +166,11 @@ object Instruments {
         synth("JD50", "Jump 50"),
         synth("JD75", "Jump 75"),
         synth("JD100", "Jump 100"),
+        // v2.5.1: the 150-tick pair completes the spike family (150 / 300 / 500 / 600 / 900 / 1000).
+        // Deriv's new Crash Boom Flip indices are MT5/cTrader-only — they are not on the data feed —
+        // so these are the closest thing Radar can actually watch. See tools/deriv_probe.py.
+        synth("BOOM150N", "Boom 150"),
+        synth("CRASH150N", "Crash 150"),
         synth("BOOM300N", "Boom 300"),
         synth("CRASH300N", "Crash 300"),
         synth("BOOM600", "Boom 600"),

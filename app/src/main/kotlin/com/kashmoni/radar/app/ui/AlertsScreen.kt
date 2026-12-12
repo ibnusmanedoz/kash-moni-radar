@@ -108,7 +108,7 @@ fun AlertsScreen(onEdit: (AlertRule) -> Unit, onNew: () -> Unit, onOpenSettings:
             ) {
                 item { Spacer(Modifier.height(4.dp)) }
                 item { NewsStrip(onOpen = onNews) }
-                item { GettingReady() }
+                item { GettingReady(defaultOpen = true) }
                 if (score.isNotEmpty()) item { ScoreboardCard(score.values.toList()) }
                 items(rules, key = { it.id }) { rule ->
                     // A strategy watch has no conditions to edit, so it opens its own small dialog

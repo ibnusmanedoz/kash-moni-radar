@@ -135,7 +135,6 @@ fun MarketsScreen(
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         Spacer(Modifier.height(8.dp))
         NewsStrip(onOpen = onNews)
-        GettingReady()
         Row(verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(
                 value = query,
@@ -171,6 +170,11 @@ fun MarketsScreen(
             }
         }
         LazyColumn(verticalArrangement = Arrangement.spacedBy(0.dp), modifier = Modifier.fillMaxSize()) {
+            // v2.5.1: "Getting ready" lives inside the list, not above it. As a fixed block it grew
+            // past the screen on a busy day and squeezed the list to zero height — the Markets tab
+            // showed nothing but the card and could not be scrolled. It is collapsed by default so
+            // the markets are the first thing you see.
+            item(key = "getting-ready") { GettingReady() }
             items(list, key = { it.symbol }) { inst ->
                 // Show the last known quote instantly (even from a previous app session), refresh if stale.
                 val cached = remember(inst.symbol, tf) { Radar.quotes.get(inst.symbol, tf.minutes) }

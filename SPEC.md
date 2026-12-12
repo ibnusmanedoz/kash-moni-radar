@@ -92,6 +92,12 @@ It does three jobs, in this order of importance:
 | — | + any Binance USDT pair | Binance spot | crypto_spot |
 | — | + any Deriv synthetic (`BOOM500`, `CRASH500`, `stpRNG`, `JD*`, `1HZ*`) | Deriv WS | synthetics |
 
+Boom and Crash are catalogued at every published size — **150, 300, 500, 600, 900, 1000**
+(`BOOM150N`/`CRASH150N` added in v2.5.1). Deriv's newer **Crash Boom Flip** indices (150/300/500/1000)
+are deliberately **absent**: they are not on the public feed at all (95 live symbols, no `FLIP*`; the
+price endpoint rejects `FLIP150` and its variants) and exist on MT5/cTrader only, so there are no
+prices for the engine to read. `tools/deriv_probe.py` re-checks any candidate code before it is added.
+
 **Stock MT5 server-time offset.** MT5 candles are stamped in *broker server time* (usually UTC+2/+3);
 public feeds are UTC. Every candle is stored in **UTC epoch** and the app keeps a
 `serverOffsetMinutes` per symbol (auto-detected for Deriv = 0, manual default +120 for forex/metals) so

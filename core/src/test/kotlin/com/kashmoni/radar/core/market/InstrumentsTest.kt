@@ -77,4 +77,25 @@ class InstrumentsTest {
         assertTrue(com.kashmoni.radar.core.strategy.Strategies.entryTfsFor(Timeframe.H1).contains(Timeframe.M3))
         assertTrue(com.kashmoni.radar.core.strategy.Strategies.entryTfsFor(Timeframe.M15).contains(Timeframe.M3))
     }
+
+    /**
+     * v2.5.1 — the Deriv spike family is complete: Boom and Crash at every published size (150 / 300
+     * / 500 / 600 / 900 / 1000). Deriv's newer Crash Boom Flip indices are NOT on the data feed
+     * (verified against the live `active_symbols` list and `ticks_history`), so they must not appear
+     * here as if they were watchable — Boom/Crash at the same tick size is what Radar can alert on.
+     */
+    @Test
+    fun everyBoomAndCrashSizeIsWatchable() {
+        val sizes = listOf("150", "300", "500", "600", "900", "1000")
+        val symbols = Instruments.all.map { it.symbol }.toSet()
+        for (size in sizes) {
+            for (family in listOf("BOOM", "CRASH")) {
+                val hit = symbols.any { it.startsWith(family) && it.contains(size) }
+                assertTrue("$family $size is missing from the catalogue", hit)
+            }
+        }
+        assertTrue(Instruments.resolve("BOOM150N") != null)
+        assertTrue(Instruments.resolve("CRASH150N") != null)
+        assertTrue("Flip indices are not on the feed and must not be listed", symbols.none { it.contains("FLIP") })
+    }
 }

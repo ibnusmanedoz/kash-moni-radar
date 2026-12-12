@@ -158,7 +158,18 @@ The Strategies tab shows each strategy's legal markets and timeframes.
 
 **Are Deriv synthetics supported?**
 Yes (R_50 and the other synthetics Radar maps), with their own cost assumption. Note that a synthetic
-is not an MT5 symbol, so parity comparisons do not apply to it.
+is not an MT5 symbol, so parity comparisons do not apply to it. Boom and Crash are covered at every
+published size — **150, 300, 500, 600, 900 and 1000** (v2.5.1 added the 150-tick pair) — plus the
+1-second Volatility indices, Jump and Step.
+
+**Can I watch the new Crash Boom Flip indices?**
+No, and not because of a missing setting: Deriv's newer **Crash Boom Flip 150 / 300 / 500 / 1000**
+indices are not on the data feed Radar reads. The feed's live symbol list (95 symbols) contains no
+Flip at all, and price requests for `FLIP150` and its variants are rejected. They are tradeable on
+Deriv's MT5 and cTrader platforms only, so there are no prices for Radar to alert on. If you want the
+same behaviour — one large spike every N ticks — use **Boom** and **Crash** at that size (for example
+Boom 150 / Crash 150), which Radar can watch. Flip alternates direction; Boom and Crash are fixed, so
+the two are close but not identical.
 
 **How much history does Radar load?**
 Roughly 1,000 bars on entry timeframes, 2,000 when scanning, and about 300 bars of trend context. If
