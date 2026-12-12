@@ -16,6 +16,17 @@ Repo: github.com/ibnusmanedoz/kash-moni-radar (public). Local clone on the phone
 - Never write to `/tmp` on Termux; use repo-local log files (they are gitignored via `*.log`).
 
 ## Version
+- 2.5.3 (2026-12-12) — **analysis only, no product change:** market-class backtest (crypto / metals /
+  forex / Deriv synthetics) of the whole catalogue with the app's own `Backtester`. Report:
+  `~/KashMoniProjects/_logs/edgescan/MARKET_CLASS_SCAN.md` + `Market-Class-Backtest.pdf` (7 pp, also in
+  `~/storage/downloads/`), tables in `market_report.txt` / `market_matrix.txt` / `market_best.txt` /
+  `market_quality.txt` / `market_sensitivity.txt`, harness `MarketScanTest.kt` (kept in `_logs/edgescan`,
+  not in the repo). Headlines: metals best (4h Donchian @1h +0.45R/119, Gold-Silver Trend @4h +0.37R/146
+  — stable across halves and 3x cost), crypto only at 4h (+0.20R/1155), forex nothing (best +0.03R),
+  synthetics flat-to-negative for trend rules (−0.09R Donchian) but Range Break indices + stochastic-zone
+  +1.07R/442 (83 d of 1h data — forward test only). Added `tools/deriv_fetch.py` (Deriv candles →
+  edgescan CSVs; the live endpoint is `wss://api.derivws.com/trading/v1/options/ws/public`, old
+  `ws.derivws.com/v3` is dead, 2000 bars/request, ~1 yr floor, `ticks_history_expensive` rate limit).
 - 2.5.3 / versionCode 43 (2026-12-12) — **"Pick a strategy" from a market row.** The read sheet that
   opens when you tap a market on the Markets tab now has three actions: **New alert** (unchanged),
   **Pick a strategy** and **Plan a trade** (+ tap outside to close). **Pick a strategy** switches to the
