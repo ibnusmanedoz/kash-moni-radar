@@ -8,8 +8,8 @@ import androidx.compose.ui.unit.dp
 
 /**
  * v2.3 — icons drawn here instead of pulled from an icon library: the app depends on the small
- * material-icons-core set only (material-icons-extended would add megabytes for one glyph), and the
- * Chart tab needs something that actually looks like candles.
+ * material-icons-core set only (material-icons-extended would add megabytes for one glyph).
+ * (v2.5.0 removed the Chart tab that the candle icon was drawn for; it is kept for later use.)
  */
 object RadarIcons {
 

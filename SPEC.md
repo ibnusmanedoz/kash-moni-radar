@@ -396,7 +396,7 @@ string is what your saved alerts store, so names never drift). Defaults are the 
 ### 9.4 Notifications
 
 - Heads-up notification: title = symbol + TF + direction, body = the conditions that fired +
-  price; actions **Open chart** · **Snooze 15m** · **Dismiss**.
+  price; actions **Open in MT5** · **Snooze 15m** · **Dismiss**.
 - Sound per alert (system picker) + vibration pattern; **quiet hours** in Settings.
 - Grouped under one channel per alert group; ``` rated by importance; optional "sticky until opened".
 
@@ -432,8 +432,8 @@ string is what your saved alerts store, so names never drift). Defaults are the 
 | *Settings* (via top-bar) | feeds, symbol mapping + server offset, MT5-defaults global toggle, notifications/quiet hours, theme (dark/light, accent teal-gold), data retention, backup/export, about · **Tools**: Trade plan · News calendar · **Scan markets** (§17.1) · Backup & restore |
 
 Interaction notes: symbol sheet = price, sparkline, condition tag, quick price alert, "Decide";
-every list is lazy-composed; charts = `lightweight-charts` in a WebView with a JS bridge to draw
-alert levels and marker stamps at fires.
+every list is lazy-composed; **no charts** (v2.5.0 — the trader charts in MT5; what Radar draws is
+numbers: plan lines, levels in R/pips, the backtest equity curve).
 
 ---
 
@@ -465,8 +465,8 @@ alert levels and marker stamps at fires.
   - `data` — feed clients (Binance, Deriv), Room, DataStore, repositories, WorkManager workers.
   - `app` — Compose UI, ViewModels, notifications, foreground service, boot receiver.
 - Serialisation: `kotlinx.serialization`. Concurrency: coroutines + `Flow`.
-- Charts: `lightweight-charts` (Apache-2.0) in a WebView, same approach as the old app but with a
-  clean JS bridge (`setData`, `addMarker`, `addLevel`).
+- Charts: none (v2.5.0). Price charting happens in MT5; the app keeps `core/chart/Plots.kt` (plot
+  catalogue + arithmetic, tested) for a possible return, and draws only the backtest equity curve.
 - DI: manual (Hilt is overkill for 3 modules).
 
 ### Project structure

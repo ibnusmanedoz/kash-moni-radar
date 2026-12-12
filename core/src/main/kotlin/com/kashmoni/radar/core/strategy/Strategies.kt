@@ -314,7 +314,7 @@ object Strategies {
 
     /** Trend / entry timeframe pairs the app offers: the trend chart must be bigger, at most 60× the entry chart. */
     val TREND_TFS = listOf(Timeframe.M5, Timeframe.M15, Timeframe.M30, Timeframe.H1, Timeframe.H4, Timeframe.D1)
-    val ENTRY_TFS = listOf(Timeframe.M1, Timeframe.M5, Timeframe.M15, Timeframe.M30, Timeframe.H1)
+    val ENTRY_TFS = listOf(Timeframe.M1, Timeframe.M3, Timeframe.M5, Timeframe.M15, Timeframe.M30, Timeframe.H1)
     /** Options from saved settings; an impossible pair keeps the trend and picks the nearest entry chart. */
     fun tzeOptionsOf(trendMin: Int, entryMin: Int, entry: EntryTrigger, trend: TrendMode, target: TargetMode): TzeOptions {
         val t = TREND_TFS.firstOrNull { it.minutes == trendMin } ?: Timeframe.H1

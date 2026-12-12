@@ -569,29 +569,29 @@ all, because there is no strategy behind them with exits to draw them from; the 
 
 ---
 
-## 18. The Chart tab and its indicators (v2.3.0, indicator picker v2.4.0)
+## 18. No charts — by choice (v2.5.0)
 
-The **Chart** tab draws the market you are looking at with the same candles Radar reads — the server's
-feed first, the exchange's if the server is quiet — on 15m, 1h or 4h. Pinch to zoom, drag to pan, tap
-to put a crosshair on a bar and read that bar's prices and whatever indicators are switched on, and
-long-press to start an alert or a plan at that exact price. Journal and alert lines are separate
-switches, so the chart can be a clean view or a record of what fired.
+Radar does not draw charts any more. The **Chart** tab and every in-app chart were removed in 2.5.0:
+the plan is to chart in MT5 and let Radar do the part MT5 cannot — watching a market list, reading
+trend / volatility / compression, grading setups, ringing when a rule is true, and journalling what
+actually happened.
 
-Since **2.4.0** the chart can draw *every* indicator your conditions can read, not just EMA 200 and
-Donchian 55. The **Indicators · n** button opens the picker, grouped the way the engine groups them
-(Price, Volume, Volatility, Momentum, Trend): moving averages of any kind and period, RSI,
-Stochastic, MACD, ATR, ADX/DI, Bollinger, SuperTrend, Donchian, VWAP, session shading, trend and
-volatility states, ICT fair-value gaps, candle patterns and the higher-timeframe trend. Price
-indicators are drawn over the candles with a dot on the bar where their condition fires; oscillators
-and volatility get their own band below, auto-scaled (0–100 for RSI/Stochastic/ADX, around zero for
-MACD), with dashed reference lines (RSI 30/70, ADX 25, MACD 0) and a legend line per indicator.
+What is still on screen is the *numbers* those rules read, never a picture of them:
 
-The picker starts on **Auto**: the four defaults (EMA 200, Donchian 55, volume, ATR) plus everything
-the setup you have selected on **Decide** actually reads — so picking a strategy shows you its own
-inputs, including off-catalogue parameters such as RSI 21 or Donchian 34, which are marked *in this
-setup*. **Defaults / Everything / None** reset the list in one tap, and ticking anything switches to a
-hand-picked list that stays exactly as you set it. Nothing on the chart is advice: the indicators are
-the same arithmetic the alerts use, drawn so you can see what a rule is looking at.
+- **Markets** — last price, trend glyph and `ADX nn` per row (v1.10.1).
+- **Decide / a fired alert** — the plan line: entry, stop and target in R and in pips, the level set
+  the strategy itself drew, and the grade with its evidence.
+- **Journal** — after an alert, what the *closed* bars since it fired did to that plan (settle from the
+  candles), plus the typed result.
+- **Strategies → backtest** — win rate, expectancy, trade count and a running equity curve in R.
+
+The chart work from 2.3.0–2.4.0 is not deleted from the codebase's history: `core/chart/Plots.kt` (the
+plot catalogue) and the `PlotsTest` suite stay, so a chart can be brought back later without redoing
+the indicator arithmetic. Nothing in the app calls a chart, and nothing depends on one.
+
+Two smaller 2.5.0 changes worth knowing: the timeframe picker now offers **3m** as well as
+1m/5m/15m/30m/1h/4h/1d (trend + entry pairs still obey the "trend chart is the bigger one" rule), and
+**Decide remembers the last market you picked** instead of always starting on XAUUSD.
 
 ---
 

@@ -14,9 +14,8 @@ import kotlinx.coroutines.withContext
 
 /**
  * v2.3 — the two things every market screen needs: the analysis behind "Decide" and the bars behind
- * "Chart". Both live here so the Chart tab, the Decide tab and the scanner are literally reading the
- * same candles and the same strategy rankings — a chart that disagreed with the card above it would
- * be worse than no chart.
+ * it. Both live here so the Decide tab and the scanner are literally reading the same candles and the
+ * same strategy rankings — two screens that disagreed with each other would be worse than one.
  */
 
 internal sealed interface DecideState {

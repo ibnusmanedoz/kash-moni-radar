@@ -2,6 +2,7 @@ package com.kashmoni.radar.core.market
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -48,5 +49,32 @@ class InstrumentsTest {
     fun derivCodesAreUntouched() {
         assertEquals("EURUSD", Instruments.resolve("eurusd")?.symbol)
         assertEquals("frxEURUSD", Instruments.resolve("EURUSD")?.feedSymbol)
+    }
+
+    /** v2.5.0 — the 3-minute chart: the enum, its minutes back-lookup and the picker lists. */
+    @Test
+    fun threeMinuteTimeframeIsFirstClass() {
+        assertEquals(3, Timeframe.M3.minutes)
+        assertEquals("3m", Timeframe.M3.label)
+        assertEquals(180L, Timeframe.M3.seconds)
+        assertEquals(Timeframe.M3, Timeframe.of(3))
+        // The picker offers every entry in order, smallest first, and M3 sits right after M1.
+        assertEquals(Timeframe.entries.sortedBy { it.minutes }, Timeframe.entries.toList())
+        assertEquals(Timeframe.M1, Timeframe.entries[0])
+        assertEquals(Timeframe.M3, Timeframe.entries[1])
+        assertTrue("entry timeframes must offer 3m", com.kashmoni.radar.core.strategy.Strategies.ENTRY_TFS.contains(Timeframe.M3))
+        // Pairs the app actually offers obey "trend bigger, at most 60×, and a whole number of entries".
+        for (t in com.kashmoni.radar.core.strategy.Strategies.TREND_TFS) {
+            val ok = com.kashmoni.radar.core.strategy.Strategies.entryTfsFor(t)
+            assertTrue("$t must have at least one entry chart", ok.isNotEmpty())
+            for (e in ok) {
+                assertTrue("$e must be smaller than $t", e.minutes < t.minutes)
+                assertTrue("$t / $e must be ≤ 60", t.minutes / e.minutes <= 60)
+                assertEquals("$t must be a whole number of $e bars", 0, t.minutes % e.minutes)
+            }
+        }
+        // 3m is a legal entry under the two trend charts a day-trader actually pairs it with.
+        assertTrue(com.kashmoni.radar.core.strategy.Strategies.entryTfsFor(Timeframe.H1).contains(Timeframe.M3))
+        assertTrue(com.kashmoni.radar.core.strategy.Strategies.entryTfsFor(Timeframe.M15).contains(Timeframe.M3))
     }
 }

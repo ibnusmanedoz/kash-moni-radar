@@ -67,7 +67,8 @@ fun Onboarding(onDone: () -> Unit) {
                 Text("Alerts, plans and a journal for your own trading.", fontSize = 16.sp)
                 Text(
                     "Radar watches the markets on your watchlist and tells you when a setup you chose appears, " +
-                        "with a stop and target to plan the trade, a chart that shows why, and a journal to learn from it.",
+                        "with a stop and target to plan the trade, the reading behind it so you know why, " +
+                        "and a journal to learn from it.",
                     fontSize = 14.sp,
                 )
                 Text(

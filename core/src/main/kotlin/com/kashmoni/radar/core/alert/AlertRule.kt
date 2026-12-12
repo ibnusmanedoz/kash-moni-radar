@@ -79,6 +79,11 @@ data class AppSettings(
     val watchlist: List<String>? = null,
     /** v1.14 — how many candles Decide (and Scan, by default) backtests on. More = fewer "thin" verdicts. */
     val backtestBars: Int = 2000,
+    /**
+     * v2.5.0 — the market Decide opens on (app key, e.g. XAUUSD). Remembered across restarts so the
+     * screen you use most comes back where you left it.
+     */
+    val decideSymbol: String = "XAUUSD",
     /** v1.17 — Trend + Zone + Entry: entry timeframe (15 or 5 minutes), trigger, trend reading, target. */
     val tzeTfMin: Int = 15,
     /** v1.18 — trend chart for Trend + Zone + Entry (minutes); 1h by default. */

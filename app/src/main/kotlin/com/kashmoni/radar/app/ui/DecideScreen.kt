@@ -104,7 +104,7 @@ fun alertFromStrategy(c: Candidate, symbol: String): AlertRule =
 
 @Composable
 fun DecideScreen(onSetAlert: (AlertRule) -> Unit, onPlan: (PlanSeed) -> Unit = {}) {
-    var symbol by rememberSaveable { mutableStateOf("XAUUSD") }
+    var symbol by rememberSaveable { mutableStateOf(Radar.settings.value.decideSymbol) }
     var picking by remember { mutableStateOf(false) }
     var reload by remember { mutableIntStateOf(0) }
     var state by remember { mutableStateOf<DecideState>(DecideState.Idle) }
@@ -221,7 +221,11 @@ fun DecideScreen(onSetAlert: (AlertRule) -> Unit, onPlan: (PlanSeed) -> Unit = {
     }
 
     if (picking) {
-        SymbolPicker(current = symbol, onPick = { symbol = it; picking = false }, onDismiss = { picking = false })
+        SymbolPicker(current = symbol, onPick = {
+            symbol = it
+            picking = false
+            Radar.settings.update { s -> s.copy(decideSymbol = it) }
+        }, onDismiss = { picking = false })
     }
 }
 

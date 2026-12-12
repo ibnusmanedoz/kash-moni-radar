@@ -132,31 +132,21 @@ Not yet — v1.10.1 put them in the Markets list only, on purpose, so the idea c
 before it spreads. Ask for it and it can move.
 
 **Is there a chart?**
-Yes — since 2.3.0 the **Chart** tab draws the market you are looking at from the same candles Radar
-reads (the server's feed first, the exchange's if the server is quiet), on 15m, 1h or 4h, with pinch
-zoom, drag to pan, a crosshair that reads out the bar, and long-press to start an alert or a plan at
-that price. Radar is still a companion, not a charting terminal: it does not offer drawing tools,
-broker or position data, or a second opinion — the chart is a view of what the engine sees.
+No — and that is on purpose since **2.5.0**. The Chart tab and every in-app chart were removed at the
+user's request: charting happens in MT5, and Radar does the part MT5 cannot — watching many markets at
+once, grading setups, ringing when a rule is true, and journalling what happened. Radar still shows the
+*bars it read* as numbers (close, band, trend bars, the level lines behind each alert), and every
+backtest still draws its equity curve in R. What it never does is pretend to be a charting terminal.
 
-**Which indicators can the chart show?**
-Since 2.4.0, every indicator a condition can read: moving averages of any kind and period, RSI,
-Stochastic, MACD, ATR, ADX/DI, Bollinger, SuperTrend, Donchian, VWAP, session shading, trend and
-volatility states, ICT fair-value gaps, candle patterns and the higher-timeframe trend. Tap
-**Indicators · n** to tick them; they are grouped Price / Volume / Volatility / Momentum / Trend.
-Oscillators get their own band below the candles, auto-scaled (0–100 for RSI/Stochastic/ADX, around
-zero for MACD) with dashed reference lines, and each indicator gets a legend line and a dot on the
-bar where its condition fires.
+**What does Radar show me instead of a chart?**
+The numbers behind the decision, stated plainly: the trend reading and its trend bars, the zone or
+level in price terms, the plan line (entry / stop / target in R and in pips), the grade and the
+evidence behind a recommendation, and — after an alert — what the closed bars since then did to that
+plan. Charting stays in MT5; Radar's job is to tell you *where to look*, not to replace the chart.
 
-**The chart started with indicators I did not choose.**
-That is **Auto**, the default: the four basics (EMA 200, Donchian 55, volume, ATR) plus everything the
-setup you have selected on Decide actually reads — so picking a strategy shows you its own inputs,
-including unusual parameters such as RSI 21, marked *in this setup*. Tick anything and the list
-becomes yours and stays exactly as you set it; **Defaults / Everything / None** reset it in one tap.
-
-**Does the chart use my broker's prices?**
-No. It draws the same public feed the alerts are judged on, which is why the header says *server* or
-*exchange*. Your broker's candles can differ by a tick or two, and that difference is exactly why
-Radar always states which feed a number came from.
+Also since **2.5.0** there is a **3-minute** timeframe (1m, 3m, 5m, 15m, 30m, 1h, 4h, 1d) wherever
+Radar asks you to pick one, and **Decide remembers the last market you chose** instead of always
+opening on XAUUSD.
 
 **Can I add a market that is not in the list?**
 Yes — any Binance pair, Bybit or OKX instrument, or Deriv symbol Radar maps. Use the search field on

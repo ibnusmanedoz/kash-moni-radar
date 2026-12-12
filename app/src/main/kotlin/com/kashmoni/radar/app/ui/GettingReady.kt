@@ -1,7 +1,5 @@
 package com.kashmoni.radar.app.ui
 
-import androidx.compose.runtime.remember
-import com.kashmoni.radar.core.alert.AlertDirection
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -33,17 +31,6 @@ fun GettingReady() {
     val list by Radar.engine.upcoming.collectAsState()
     if (list.isEmpty()) return
     var open by rememberSaveable { mutableStateOf(true) }
-    var chartOf by remember { mutableStateOf<String?>(null) }
-    chartOf?.let { id ->
-        val u = list.firstOrNull { it.ruleId == id }
-        val rule = Radar.alerts.rules.value.firstOrNull { it.id == id }
-        if (u != null && rule != null) ChartSheet(
-            title = "⏳ ${u.symbol} · ${u.ruleName}",
-            symbol = u.symbol, tfMin = u.timeframeMin, conditions = rule.conditions,
-            buy = u.direction != AlertDirection.SELL,
-            onDismiss = { chartOf = null },
-        )
-    }
     Spacer(Modifier.height(4.dp))
     SectionCard(title = "Getting ready (${list.size}) — one step from an alert", accent = WarnAmber) {
         Text(if (open) "Hide list" else "Show list", fontSize = 11.sp, color = TextMid, modifier = Modifier.clickable { open = !open })
@@ -52,7 +39,7 @@ fun GettingReady() {
             return@SectionCard
         }
         for (u in list) {
-            Column(Modifier.clickable { chartOf = u.ruleId }) {
+            Column {
                 Text(
                     "${u.direction.prefix} ${u.symbol} · ${Timeframe.of(u.timeframeMin).label} · ${u.ruleName}",
                     fontWeight = FontWeight.SemiBold,
@@ -60,7 +47,7 @@ fun GettingReady() {
                 )
                 for (m in u.met) Text("✓ $m", fontSize = 12.sp, color = OkGreen)
                 Text("⏳ waiting for ${u.waiting}", fontSize = 12.sp, color = WarnAmber)
-                Text("@ ${Condition.fmt(u.price)} · ready since ${formatClock(u.since)} · tap for chart 📈", fontSize = 11.sp, color = TextMid)
+                Text("@ ${Condition.fmt(u.price)} · ready since ${formatClock(u.since)}", fontSize = 11.sp, color = TextMid)
             }
         }
     }

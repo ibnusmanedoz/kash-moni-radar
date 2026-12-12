@@ -37,7 +37,7 @@ data class Instrument(
 
 /** Supported timeframes, in minutes. Every one of them is served by both Binance and Deriv. */
 enum class Timeframe(val minutes: Int, val label: String) {
-    M1(1, "1m"), M5(5, "5m"), M15(15, "15m"), M30(30, "30m"),
+    M1(1, "1m"), M3(3, "3m"), M5(5, "5m"), M15(15, "15m"), M30(30, "30m"),
     H1(60, "1h"), H4(240, "4h"), D1(1440, "1d");
 
     val seconds: Long get() = minutes * 60L
