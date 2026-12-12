@@ -16,6 +16,16 @@ Repo: github.com/ibnusmanedoz/kash-moni-radar (public). Local clone on the phone
 - Never write to `/tmp` on Termux; use repo-local log files (they are gitignored via `*.log`).
 
 ## Version
+- 2.5.1 / versionCode 41 (2026-12-12) — **two fixes from a phone report.** (1) The **Markets tab could
+  not be scrolled**: `GettingReady()` was called in the outer `Column` above the `LazyColumn`, so on a
+  day with 24 "getting ready" rows the card was taller than the screen and the list was squeezed to
+  zero height. It is now the first `item(key = "getting-ready")` *inside* the list and starts
+  **collapsed** (`GettingReady(defaultOpen: Boolean = false)`, one preview line
+  `BTCUSDT.P, ETHUSDT.P, SOLUSDT.P +21 more` + "Show list (24)"/"Hide list"); `AlertsScreen` passes
+  `defaultOpen = true` so the Alerts tab is unchanged. (2) **Boom 150 / Crash 150** (`BOOM150N`,
+  `CRASH150N`) added to `Instruments`, completing the spike family at 150/300/500/600/900/1000. New
+  core test `everyBoomAndCrashSizeIsWatchable` (also asserts no `FLIP` symbol is ever listed).
+  **184 core tests green**; CI run 48936893034 green; docs + manual PDF (27 pp, v2.5.1) updated.
 - 2.5.0 / versionCode 40 (2026-12-12) — **no charts at all, a 3-minute timeframe, and Decide
   remembers the market you picked.** The Chart tab, `ui/ChartScreen.kt` and `ui/Charts.kt` are gone,
   and the per-alert / per-setup chart sheets with them (`JournalScreen`, `StrategiesScreen`,
@@ -50,6 +60,13 @@ Repo: github.com/ibnusmanedoz/kash-moni-radar (public). Local clone on the phone
   `ssh vps bash /opt/radar/dist/update.sh`.
 
 ## Recent changes (newest first)
+- 2026-12-12 — **v2.5.1 shipped (commit ebac3b5, CI 48936893034 green).** Markets-tab scroll bug fixed
+  (Getting ready is now an item inside the list and collapsed by default — see the Version entry) and
+  Boom/Crash 150 added. APK 7,755,956 B on the rolling `latest` release (sha256 `08e76298…4de100`,
+  versionName `2.5.1` read from the manifest string pool) and copied to the phone as
+  `~/storage/downloads/KashMoniRadar-2.5.1.apk` (media-scanned). README changelog row, GUIDE §3.1
+  ("Getting ready" placement), FAQ ("Can I watch the new Crash Boom Flip indices?" → no, with the
+  reason), SPEC market table and the manual PDF all updated. Server untouched (server code unchanged).
 - 2026-12-12 — **v2.5.0 shipped: charts removed, 3m added, Decide remembers the market.** Commit
   807290c, CI run 48932525062 **green** (`:core:test` 183, `:server:test`, `:app:assembleRelease`,
   `:app:bundleRelease`). APK 7,755,956 B published to the rolling `latest` release and copied to the
@@ -130,16 +147,22 @@ Repo: github.com/ibnusmanedoz/kash-moni-radar (public). Local clone on the phone
 - The app module has no local compile check; watch the CI run after every push.
 
 ## Next steps / pending
-- **DERIV MARKET (waiting on the user): the screenshot market could not be identified.** Deriv's
-  public feed (`wss://api.derivws.com/trading/v1/options/ws/public`, 95 symbols) carries **no Flip
-  index at all**: `FLIP150` and `CBFLIP150` are not in `active_symbols` and `ticks_history` rejects
-  them, so a Crash/Boom *Flip* cannot be plotted by Radar (it is MT5-only). Working Crash/Boom codes
-  verified live: `CRASH150N`, `CRASH500`, `CRASH600`, `CRASH300N`, `BOOM300N`, `BOOM500`, `BOOM600`,
-  `BOOM1000`, `CRASH1000`, `R_10` — most of them are **already** in `Instruments`. Ask the user for the
-  exact name from their screenshot, then add one line with `synth("CODE", "Label")` (or
-  `index(sym, label, derivCode, ccy)` for an index) in `core/.../market/Instruments.kt`, bump the
-  version and rebuild.
-- **DEVICE CHECK (user): install `~/storage/downloads/KashMoniRadar-2.5.0.apk`** and confirm (a) there
+- **DERIV FLIP INDICES — closed as "cannot be done".** The user's screenshot showed MT5's *Crash Boom
+  Flip* folder (Flip 150/300/500/1000, new on Deriv). They are **not on the public feed**: the live
+  `active_symbols` list is 95 symbols with no `FLIP*`, `ticks_history` rejects `FLIP150`, `FLIP300`,
+  `FLIP500`, `FLIP1000`, `CBFLIP*` and `FLIP*N` (re-tested 2026-12-12), and the legacy
+  `ws.derivws.com/websockets/v3` endpoint now answers HTTP 520. They are MT5/cTrader/Deriv-Trader only,
+  so Radar has no prices to read. The nearest watchable substitute is Boom/Crash at the same tick size
+  (150/300/500/600/900/1000, all now in the catalogue). If the user ever insists on Flip itself the only
+  route is **cTrader's Open API** (OAuth app + their cTrader account, protobuf) — a real project, not a
+  quick add; nothing has been started on it.
+- **DEVICE CHECK (user): install `~/storage/downloads/KashMoniRadar-2.5.1.apk`** and confirm (a) the
+  Markets tab now scrolls and the market list is visible with "Getting ready" collapsed to one line
+  ("Show list (24)" opens it), (b) Boom 150 / Crash 150 appear in the market list and in the alert
+  builder, (c) v2.5.0 checks still hold: no Chart tab and no 📈 anywhere, the 3m chip works, Decide
+  opens on the last market picked after a restart. Also still unverified from v2.3.x/2.4.0:
+  basket-market bars vs the exchange, matrix row → alert/plan, and the 52 basket alerts firing.
+- Older device-check item (superseded but never confirmed): `~/storage/downloads/KashMoniRadar-2.5.0.apk`.
   is no Chart tab and no 📈 anywhere, (b) the 3m chip appears in the alert builder / markets / plan
   timeframes and behaves, (c) Decide opens on the market you last picked after a restart. Also still
   unverified from v2.3.x/2.4.0: basket-market bars vs the exchange, matrix row → alert/plan, and the 52
