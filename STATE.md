@@ -16,6 +16,19 @@ Repo: github.com/ibnusmanedoz/kash-moni-radar (public). Local clone on the phone
 - Never write to `/tmp` on Termux; use repo-local log files (they are gitignored via `*.log`).
 
 ## Version
+- 2.5.3 (2026-12-12) — **analysis only, part 2: the 15m entry chart.** Same harness, every rule run at
+  entry **M15 / trend H1** (the app's default), M15/H4 and H1/H4 on the same 20 markets and the same
+  180-day window. Report: `_logs/edgescan/MTF_ENTRY_SCAN.md` + `~/storage/downloads/MTF-Entry-Chart-Costs.pdf`
+  (5 pp); tables `mtf_report.txt` / `mtf_best.txt` / `mtf_stress.txt` / `mtf_quality.txt`; harness
+  `MtfScanTest.kt` (in `_logs/edgescan`, not in the repo); 15m data fetched with
+  `tools/deriv_fetch.py m15` (292 d, 20 markets) + `_logs/edgescan/fetch_m15.py` (Bybit, 375 d).
+  **Result: every strategy is negative on a 15m entry chart in all four classes** (best row in the whole
+  scan: `tze-flip` 15m/4h metals +0.03R/147, negative at 2x cost). The same rules at 1h are positive in
+  metals (`h4-donchian` +0.38R/95, `vol-breakout` +0.52R/27) and forex (`h4-donchian` +0.24R/230). Cause
+  is arithmetic, not the rules: cost in R = spread ÷ stop distance, and the stop shrinks with the chart
+  (crypto 15m 0.19R ≈ $0.94 per trade at a $5 risk vs 0.04R ≈ $0.18 on 4h; forex 0.17R vs 0.04R).
+  **Action for the user: never alert on 15m; 1h minimum, 4h for crypto.** The app still ships
+  `TzeOptions(entryTf = M15, trendTf = H1)` — the losing configuration (one-line fix, not yet made).
 - 2.5.3 (2026-12-12) — **analysis only, no product change:** market-class backtest (crypto / metals /
   forex / Deriv synthetics) of the whole catalogue with the app's own `Backtester`. Report:
   `~/KashMoniProjects/_logs/edgescan/MARKET_CLASS_SCAN.md` + `Market-Class-Backtest.pdf` (7 pp, also in

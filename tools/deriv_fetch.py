@@ -24,6 +24,11 @@ OUT = os.environ.get("OUT_DIR", "/data/data/com.termux/files/home/KashMoniProjec
 
 # 1h and 4h; 15m only where a strategy family needs an entry chart
 TFS = [("60", 3600), ("240", 14400)]
+M15 = [("15", 900)]
+M15_SYMBOLS = ["R_10", "R_25", "R_50", "R_75", "R_100", "1HZ100V", "BOOM1000", "CRASH1000",
+               "RB100", "RB200", "JD100", "stpRNG",
+               "frxEURUSD", "frxGBPUSD", "frxUSDJPY", "frxAUDUSD", "frxUSDCAD", "frxUSDCHF",
+               "frxXAUUSD", "frxXAGUSD"]
 ONLY = None   # set to a list of codes to refetch just those
 PAGES = 10         # 2000 bars/request, paged back to Deriv's 1-year floor (~8 pages at 1h)
 
@@ -74,9 +79,15 @@ async def candles(ws, code, gran, pages, req_base):
     end = "latest"
     stale = 0
     for p in range(pages):
-        msg = await rpc(ws, {"ticks_history": code, "adjust_start_time": 1, "count": 2000, "granularity": gran,
-                             "style": "candles", "end": end}, req_base + p)
-        cs = msg.get("candles") or []
+        cs = []
+        for attempt in range(6):
+            msg = await rpc(ws, {"ticks_history": code, "adjust_start_time": 1, "count": 2000, "granularity": gran,
+                                 "style": "candles", "end": end}, req_base + p + attempt)
+            cs = msg.get("candles") or []
+            err = (msg.get("error") or {}).get("message", "")
+            if cs or "rate limit" not in err.lower():
+                break
+            await asyncio.sleep(2.0 + attempt * 2.0)
         if not cs:
             if p == 0:
                 print(f"    {code} {gran}s: no candles ({msg.get('error', {}).get('message', '')})")
@@ -95,13 +106,14 @@ async def candles(ws, code, gran, pages, req_base):
     return sorted(got.values(), key=lambda c: int(c["epoch"]))
 
 
-async def fetch_group(group: str):
-    codes = {"synth": SYNTH, "forex": FOREX, "metals": METALS, "all": SYNTH + FOREX + METALS}[group]
+async def fetch_group(group: str, codes=None, tfs=None):
+    codes = codes if codes is not None else {"synth": SYNTH, "forex": FOREX, "metals": METALS, "all": SYNTH + FOREX + METALS}[group]
+    tfs = tfs or TFS
     os.makedirs(OUT, exist_ok=True)
     async with websockets.connect(URL, open_timeout=25) as ws:
         base = int(time.time() * 1000) % 100000
         for n, code in enumerate(codes):
-            for tag, gran in TFS:
+            for tag, gran in tfs:
                 rows = await candles(ws, code, gran, PAGES, base + n * 100)
                 if len(rows) < 400:
                     print(f"  {code} {tag}m: only {len(rows)} bars - skipped")
@@ -120,5 +132,8 @@ if __name__ == "__main__":
     mode = sys.argv[1] if len(sys.argv) > 1 else "probe"
     if mode == "probe":
         asyncio.run(probe())
+    elif mode == "m15":
+        PAGES = 14          # 2000 bars/request -> ~250 days of 15m
+        asyncio.run(fetch_group("m15", M15_SYMBOLS, M15))
     else:
         asyncio.run(fetch_group(sys.argv[2] if len(sys.argv) > 2 else "all"))
